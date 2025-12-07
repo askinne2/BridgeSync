@@ -128,6 +128,31 @@ export default function Configuration() {
                 <Switch checked={true} />
               </div>
             </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <div className="p-2 bg-red-100 rounded-md text-red-700">
+                  <AlertCircle className="w-5 h-5" />
+                </div>
+                Error Alerts
+              </CardTitle>
+              <CardDescription>
+                Configure how you want to be notified of synchronization failures.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-2">
+                <Label htmlFor="alert-email">Alert Email Address</Label>
+                <div className="flex gap-2">
+                  <Input id="alert-email" placeholder="admin@nonprofit.org" defaultValue="andrew@hispanicalliancesc.org" />
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  We'll send an email if 5+ consecutive sync errors occur.
+                </p>
+              </div>
+            </CardContent>
             <CardFooter className="bg-muted/50 px-6 py-4">
               <Button onClick={handleSave}>Save Settings</Button>
             </CardFooter>
