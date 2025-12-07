@@ -1,6 +1,9 @@
 import * as soap from 'soap';
+import axios from 'axios';
+import * as https from 'https';
 
 const ETAP_WSDL_URL = 'https://sna.etapestry.com/v3messaging/service?WSDL';
+const ETAP_SERVICE_URL = 'https://sna.etapestry.com/v3messaging/service';
 
 export interface EtapAccount {
   id?: number;
@@ -68,10 +71,127 @@ export class ETapestryAPI {
   private databaseId: string;
   private isLoggedIn: boolean = false;
   private loginPromise: Promise<void> | null = null;
+  private sessionCookie: string | null = null;
+  private serviceUrl: string = ETAP_SERVICE_URL;
 
   constructor(apiKey: string, databaseId?: string) {
     this.apiKey = apiKey;
     this.databaseId = databaseId || process.env.ETAPESTRY_DATABASE_ID || '';
+  }
+
+  private buildSoapEnvelope(method: string, params: Record<string, any> = {}): string {
+    let paramsXml = '';
+    for (const [name, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null) {
+        paramsXml += this.valueToXml(name, value);
+      }
+    }
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope 
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
+  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
+  xmlns:ser="etapestryAPI/service"
+  xmlns:ns1="http://java.sun.com/jax-rpc-ri/internal">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <ser:${method} soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+${paramsXml}
+    </ser:${method}>
+  </soapenv:Body>
+</soapenv:Envelope>`;
+  }
+
+  private valueToXml(name: string, value: any, typeName?: string): string {
+    if (typeof value === 'boolean') {
+      return `<${name} xsi:type="xsd:boolean">${value}</${name}>`;
+    } else if (typeof value === 'number') {
+      return `<${name} xsi:type="xsd:int">${value}</${name}>`;
+    } else if (typeof value === 'object' && value !== null) {
+      const actualType = typeName || name.replace(/_\d+$/, '');
+      return `<${name} xsi:type="ser:${actualType}">${this.objectToXml(value)}</${name}>`;
+    } else {
+      return `<${name} xsi:type="xsd:string">${this.escapeXml(String(value))}</${name}>`;
+    }
+  }
+
+  private objectToXml(obj: Record<string, any>): string {
+    let xml = '';
+    for (const [key, value] of Object.entries(obj)) {
+      if (value !== undefined && value !== null) {
+        if (typeof value === 'boolean') {
+          xml += `<${key} xsi:type="xsd:boolean">${value}</${key}>`;
+        } else if (typeof value === 'number') {
+          xml += `<${key} xsi:type="xsd:int">${value}</${key}>`;
+        } else if (typeof value === 'object') {
+          xml += `<${key}>${this.objectToXml(value)}</${key}>`;
+        } else {
+          xml += `<${key} xsi:type="xsd:string">${this.escapeXml(String(value))}</${key}>`;
+        }
+      }
+    }
+    return xml;
+  }
+
+  private escapeXml(str: string): string {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+  }
+
+  private async sendSoapRequest(method: string, params: Record<string, any> = {}): Promise<any> {
+    const envelope = this.buildSoapEnvelope(method, params);
+    // Debug logging disabled - uncomment for debugging SOAP requests
+    // console.log('[eTapestry] SOAP Request:', envelope.substring(0, 600));
+    
+    const headers: Record<string, string> = {
+      'Content-Type': 'text/xml; charset=utf-8',
+      'SOAPAction': method,
+    };
+
+    if (this.sessionCookie) {
+      headers['Cookie'] = this.sessionCookie;
+    }
+
+    try {
+      const response = await axios.post(this.serviceUrl, envelope, {
+        headers,
+        timeout: 60000,
+        httpsAgent: new https.Agent({ rejectUnauthorized: true }),
+        maxRedirects: 5,
+      });
+
+      const setCookie = response.headers['set-cookie'];
+      if (setCookie) {
+        this.sessionCookie = setCookie.map(c => c.split(';')[0]).join('; ');
+      }
+
+      return this.parseSoapResponse(response.data, method);
+    } catch (error: any) {
+      if (error.response?.data) {
+        const faultMessage = this.extractFaultFromXml(error.response.data);
+        throw new Error(faultMessage || error.message);
+      }
+      throw error;
+    }
+  }
+
+  private parseSoapResponse(xml: string, method: string): any {
+    return xml;
+  }
+
+  private extractStringResult(xml: string): string {
+    const resultMatch = xml.match(/<result[^>]*>([^<]*)<\/result>/i);
+    return resultMatch ? resultMatch[1] : '';
+  }
+
+  private extractFaultFromXml(xml: string): string | null {
+    const faultMatch = xml.match(/<faultstring[^>]*>([^<]+)<\/faultstring>/i);
+    return faultMatch ? faultMatch[1] : null;
   }
 
   private async ensureClient(): Promise<soap.Client> {
@@ -110,41 +230,27 @@ export class ETapestryAPI {
       throw new Error('eTapestry API Key and Database ID are required');
     }
 
-    let client = await this.ensureClient();
-
-    console.log('[eTapestry] Logging in with API key...');
-    console.log('[eTapestry] Database ID:', this.databaseId);
+    console.log('[eTapestry] Logging in to database:', this.databaseId);
     
     const maxRetries = 3;
     let lastError: any;
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        if (attempt === 1) {
-          console.log('[eTapestry] Available methods:', Object.keys(client).filter(k => k.endsWith('Async')).slice(0, 10), '...');
-        }
-        
-        console.log(`[eTapestry] Login attempt ${attempt}/${maxRetries}...`);
-        
-        const loginResult = await client.apiKeyLoginAsync({
-          databaseId: this.databaseId,
-          apiKey: this.apiKey,
+        const result = await this.sendSoapRequest('apiKeyLogin', {
+          String_1: this.databaseId,
+          String_2: this.apiKey,
         });
 
-        console.log('[eTapestry] Login result:', JSON.stringify(loginResult, null, 2));
+        const newEndpoint = this.extractStringResult(result);
 
-        const newEndpoint = loginResult[0];
-        
-        if (newEndpoint && newEndpoint !== '') {
-          console.log('[eTapestry] Redirecting to new endpoint:', newEndpoint);
-          this.client = await soap.createClientAsync(newEndpoint, {
-            wsdl_options: { timeout: 60000 },
-          });
-          client = this.client;
+        if (newEndpoint && newEndpoint.trim() !== '') {
+          this.serviceUrl = newEndpoint.replace('?WSDL', '');
+          this.sessionCookie = null;
           
-          await client.apiKeyLoginAsync({
-            databaseId: this.databaseId,
-            apiKey: this.apiKey,
+          await this.sendSoapRequest('apiKeyLogin', {
+            String_1: this.databaseId,
+            String_2: this.apiKey,
           });
         }
 
@@ -153,8 +259,7 @@ export class ETapestryAPI {
         return;
       } catch (error: any) {
         lastError = error;
-        const errorDetails = this.extractSoapError(error);
-        console.error(`[eTapestry] Login attempt ${attempt} failed:`, errorDetails);
+        console.error(`[eTapestry] Login attempt ${attempt} failed:`, error.message);
         
         if (attempt < maxRetries) {
           const delay = attempt * 2000;
@@ -164,9 +269,8 @@ export class ETapestryAPI {
       }
     }
 
-    const errorDetails = this.extractSoapError(lastError);
-    console.error('[eTapestry] All login attempts failed. Error:', errorDetails);
-    throw new Error(`eTapestry login failed after ${maxRetries} attempts: ${errorDetails}`);
+    console.error('[eTapestry] All login attempts failed');
+    throw new Error(`eTapestry login failed after ${maxRetries} attempts: ${lastError?.message || 'Unknown error'}`);
   }
 
   private extractSoapError(error: any): string {
@@ -307,22 +411,19 @@ export class ETapestryAPI {
   async getFunds(): Promise<EtapFund[]> {
     try {
       await this.ensureSession();
-      const client = await this.ensureClient();
-
-      const result = await client.getDefinedValuesAsync({
-        definedValueType: 'Fund',
-        start: 0,
-        count: 1000,
+      
+      const xml = await this.sendSoapRequest('getFunds', {
+        boolean_1: true,
       });
 
-      const funds = result[0]?.definedValue || result[0] || [];
-      return (Array.isArray(funds) ? funds : funds ? [funds] : []).map((f: any) => ({
-        ref: f.ref || f.name,
-        name: f.name || f.value,
-        status: f.status,
+      const funds = this.parseArrayResponse(xml, 'item');
+      console.log('[eTapestry] Fetched', funds.length, 'funds');
+      return funds.map((name: string) => ({
+        ref: name,
+        name: name,
       }));
-    } catch (error) {
-      console.error('[eTapestry API Error - getFunds]', this.extractSoapError(error));
+    } catch (error: any) {
+      console.error('[eTapestry API Error - getFunds]', error.message);
       return [];
     }
   }
@@ -330,22 +431,19 @@ export class ETapestryAPI {
   async getCampaigns(): Promise<EtapCampaign[]> {
     try {
       await this.ensureSession();
-      const client = await this.ensureClient();
-
-      const result = await client.getDefinedValuesAsync({
-        definedValueType: 'Campaign',
-        start: 0,
-        count: 1000,
+      
+      const xml = await this.sendSoapRequest('getCampaigns', {
+        boolean_1: true,
       });
 
-      const campaigns = result[0]?.definedValue || result[0] || [];
-      return (Array.isArray(campaigns) ? campaigns : campaigns ? [campaigns] : []).map((c: any) => ({
-        ref: c.ref || c.name,
-        name: c.name || c.value,
-        status: c.status,
+      const campaigns = this.parseArrayResponse(xml, 'item');
+      console.log('[eTapestry] Fetched', campaigns.length, 'campaigns');
+      return campaigns.map((name: string) => ({
+        ref: name,
+        name: name,
       }));
-    } catch (error) {
-      console.error('[eTapestry API Error - getCampaigns]', this.extractSoapError(error));
+    } catch (error: any) {
+      console.error('[eTapestry API Error - getCampaigns]', error.message);
       return [];
     }
   }
@@ -353,60 +451,134 @@ export class ETapestryAPI {
   async getDefinedFields(): Promise<EtapDefinedField[]> {
     try {
       await this.ensureSession();
-      const client = await this.ensureClient();
+      
+      const requestXml = `<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope 
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
+  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
+  xmlns:ser="etapestryAPI/service">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <ser:getDefinedFields soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+      <PagedDefinedFieldsRequest_1 xsi:type="ser:PagedDefinedFieldsRequest">
+        <clearCache xsi:type="xsd:boolean">false</clearCache>
+        <count xsi:type="xsd:int">100</count>
+        <start xsi:type="xsd:int">0</start>
+        <includeDisabledFields xsi:type="xsd:boolean">false</includeDisabledFields>
+        <includeDisabledValues xsi:type="xsd:boolean">false</includeDisabledValues>
+      </PagedDefinedFieldsRequest_1>
+    </ser:getDefinedFields>
+  </soapenv:Body>
+</soapenv:Envelope>`;
 
-      const result = await client.getDefinedFieldsAsync({
-        start: 0,
-        count: 1000,
+      // console.log('[eTapestry] Defined Fields Request:', requestXml.substring(0, 500));
+      
+      const headers: Record<string, string> = {
+        'Content-Type': 'text/xml; charset=utf-8',
+        'SOAPAction': 'getDefinedFields',
+      };
+
+      if (this.sessionCookie) {
+        headers['Cookie'] = this.sessionCookie;
+      }
+
+      const response = await axios.post(this.serviceUrl, requestXml, {
+        headers,
+        timeout: 60000,
+        httpsAgent: new https.Agent({ rejectUnauthorized: true }),
+        maxRedirects: 5,
       });
 
-      const fields = result[0]?.definedField || result[0] || [];
-      return (Array.isArray(fields) ? fields : fields ? [fields] : []).map((f: any) => ({
-        ref: f.ref || f.name,
-        name: f.name,
-        dataType: f.dataType || 'Text',
-        category: f.category,
-      }));
-    } catch (error) {
-      console.error('[eTapestry API Error - getDefinedFields]', this.extractSoapError(error));
+      const xml = response.data;
+      const fields = this.parseDefinedFieldsResponse(xml);
+      console.log('[eTapestry] Fetched', fields.length, 'defined fields');
+      return fields;
+    } catch (error: any) {
+      const faultMessage = this.extractFaultFromXml(error.response?.data || '');
+      console.error('[eTapestry API Error - getDefinedFields]', faultMessage || error.message);
       return [];
     }
+  }
+
+  private parseArrayResponse(xml: string, itemTag: string = 'item'): string[] {
+    const items: string[] = [];
+    const regex = new RegExp(`<${itemTag}[^>]*>([^<]*)</${itemTag}>`, 'gi');
+    let match;
+    while ((match = regex.exec(xml)) !== null) {
+      items.push(match[1]);
+    }
+    return items;
+  }
+
+  private parseDefinedFieldsResponse(xml: string): EtapDefinedField[] {
+    const fields: EtapDefinedField[] = [];
+    
+    const fieldRegex = /<ns0:DefinedField[^>]*id="[^"]*"[^>]*xsi:type="ns0:DefinedField"[^>]*>([\s\S]*?)<\/ns0:DefinedField>/gi;
+    let match;
+    
+    while ((match = fieldRegex.exec(xml)) !== null) {
+      const fieldXml = match[1];
+      
+      const nameMatch = fieldXml.match(/<name[^>]*>([^<]*)<\/name>/i);
+      const refMatch = fieldXml.match(/<ref[^>]*>([^<]*)<\/ref>/i);
+      const dataTypeMatch = fieldXml.match(/<dataType[^>]*>(\d+)<\/dataType>/i);
+      const categoryMatch = fieldXml.match(/<category[^>]*>([^<]*)<\/category>/i);
+      
+      if (nameMatch) {
+        const dataTypeCode = dataTypeMatch ? parseInt(dataTypeMatch[1]) : 0;
+        const dataTypeMap: { [key: number]: string } = {
+          0: 'Text',
+          1: 'Date',
+          2: 'Number',
+          3: 'Currency',
+          4: 'Boolean',
+          5: 'Month/Day',
+          6: 'Month/Year',
+        };
+        
+        fields.push({
+          ref: refMatch?.[1] || nameMatch[1],
+          name: nameMatch[1],
+          dataType: dataTypeMap[dataTypeCode] || 'Text',
+          category: categoryMatch?.[1],
+        });
+      }
+    }
+    
+    return fields;
   }
 
   async getApproaches(): Promise<Array<{ ref: string; name: string }>> {
     try {
       await this.ensureSession();
-      const client = await this.ensureClient();
-
-      const result = await client.getDefinedValuesAsync({
-        definedValueType: 'Approach',
-        start: 0,
-        count: 1000,
-      });
-
-      const approaches = result[0]?.definedValue || result[0] || [];
-      return (Array.isArray(approaches) ? approaches : approaches ? [approaches] : []).map((a: any) => ({
-        ref: a.ref || a.name,
-        name: a.name || a.value,
+      
+      const xml = await this.sendSoapRequest('getApproaches', {});
+      const approaches = this.parseArrayResponse(xml, 'item');
+      console.log('[eTapestry] Fetched', approaches.length, 'approaches');
+      return approaches.map((name: string) => ({
+        ref: name,
+        name: name,
       }));
-    } catch (error) {
-      console.error('[eTapestry API Error - getApproaches]', this.extractSoapError(error));
+    } catch (error: any) {
+      console.error('[eTapestry API Error - getApproaches]', error.message);
       return [];
     }
   }
 
   async logout(): Promise<void> {
-    if (!this.isLoggedIn || !this.client) {
+    if (!this.isLoggedIn) {
       return;
     }
 
     try {
-      await this.client.logoutAsync({});
+      await this.sendSoapRequest('logout', {});
       console.log('[eTapestry] Logged out successfully');
-    } catch (error) {
-      console.error('[eTapestry] Logout error:', this.extractSoapError(error));
+    } catch (error: any) {
+      console.error('[eTapestry] Logout error:', error.message);
     } finally {
       this.isLoggedIn = false;
+      this.sessionCookie = null;
     }
   }
 

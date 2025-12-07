@@ -2,12 +2,27 @@
 
 This is a production-ready data integration application that synchronizes donation transactions from Givebutter (a fundraising platform) to Blackbaud eTapestry (a donor management system). The application provides a real-time dashboard for monitoring synchronization status, managing field mappings, and viewing transaction logs.
 
-The system receives webhook notifications from Givebutter when donations occur, processes the transaction data, maps it to eTapestry's data model (including custom fields/UDFs), and creates or updates donor accounts and gift records in eTapestry via their REST API. It also features hourly backup polling to ensure no transactions are missed, duplicate detection, and a comprehensive admin interface.
+The system receives webhook notifications from Givebutter when donations occur, processes the transaction data, maps it to eTapestry's data model (including custom fields/UDFs), and creates or updates donor accounts and gift records in eTapestry via their SOAP/WSDL API. It also features hourly backup polling to ensure no transactions are missed, duplicate detection, and a comprehensive admin interface.
 
 ## Current Status (December 7, 2025)
-✅ **Complete and Ready for Configuration**
+✅ **eTapestry SOAP API Integration Complete**
 
-The application is fully functional and running on port 5000. All core features are implemented:
+The eTapestry SOAP API client is now fully working with raw SOAP requests:
+- **24 funds** fetched from eTapestry
+- **34 campaigns** fetched from eTapestry
+- **66 UDFs (User Defined Fields)** fetched from eTapestry
+- Database-backed caching with 24-hour automatic refresh
+- Session-based authentication with endpoint redirection handling
+- Retry logic with exponential backoff
+
+**Key Technical Details:**
+- eTapestry uses SOAP/WSDL API, not REST (despite Blackbaud documentation)
+- SOAP requests require exact WSDL-defined parameter names (String_1, String_2, boolean_1, etc.)
+- Login redirects from sna.etapestry.com to etapestry.sky.blackbaud.com
+- getDefinedFields requires PagedDefinedFieldsRequest with max 100 items per page
+- Response objects use href-based references requiring specialized parsing
+
+All core features implemented:
 - Real-time webhook receiver for Givebutter donations
 - Hourly backup sync job (runs at :05 of each hour)
 - Duplicate detection to prevent re-syncing
@@ -18,7 +33,10 @@ The application is fully functional and running on port 5000. All core features 
 - Field mapping configuration UI
 - Settings page for API key management
 
-**Next Step:** Configure environment variables (ETAPESTRY_API_KEY, GIVEBUTTER_API_KEY, GIVEBUTTER_WEBHOOK_SECRET) to enable actual syncing with external services.
+**Next Steps:**
+1. Configure Givebutter webhook URL to receive donations
+2. Test end-to-end sync with actual Givebutter transactions
+3. Verify account/gift creation in eTapestry
 
 # User Preferences
 
@@ -60,7 +78,7 @@ Preferred communication style: Simple, everyday language.
 **Build System**: esbuild for server bundling, Vite for client bundling (custom build.ts script)
 
 **Key Services**:
-- **ETapestryAPI**: HTTP client wrapper for eTapestry REST API calls with rate limiting and error handling
+- **ETapestryAPI**: Raw SOAP client for eTapestry WSDL API with session management, endpoint redirection, and retry logic
 - **GivebutterAPI**: HTTP client wrapper for Givebutter API with webhook signature validation (HMAC SHA-256)
 - **CacheService**: Database-backed caching for eTapestry metadata (funds, campaigns, UDFs) with 24-hour refresh
 - **SyncService**: Core sync orchestrator handling duplicate detection, account lookup/creation, and gift creation
