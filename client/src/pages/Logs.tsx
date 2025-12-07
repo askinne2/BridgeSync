@@ -1,5 +1,4 @@
 import { Layout } from "@/components/layout/Layout";
-import { mockLogs } from "@/lib/mockData";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -7,8 +6,20 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { Filter, Search, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useQuery } from "@tanstack/react-query";
+
+async function fetchLogs() {
+  const response = await fetch('/api/logs?limit=50');
+  if (!response.ok) throw new Error('Failed to fetch logs');
+  return response.json();
+}
 
 export default function Logs() {
+  const { data: logs = [], isLoading } = useQuery({
+    queryKey: ['logs'],
+    queryFn: fetchLogs,
+    refetchInterval: 10000, // Refresh every 10 seconds for live logs
+  });
   return (
     <Layout>
       <div className="space-y-6 h-[calc(100vh-8rem)] flex flex-col">
@@ -53,53 +64,42 @@ export default function Logs() {
           
           <ScrollArea className="flex-1 bg-zinc-950 font-mono text-sm p-4">
             <div className="space-y-4">
-              {mockLogs.map((log) => (
-                <div key={log.id} className="group flex gap-4 items-start hover:bg-zinc-900/50 p-2 rounded transition-colors -mx-2">
-                  <div className="w-32 shrink-0 text-zinc-500 text-xs mt-0.5">
-                    {new Date(log.timestamp).toLocaleTimeString()}
+              {isLoading ? (
+                <div className="text-zinc-500 text-center py-8">Loading logs...</div>
+              ) : logs.length === 0 ? (
+                <div className="text-zinc-500 text-center py-8">No sync logs found. Configure API keys and trigger a sync to see activity.</div>
+              ) : (
+                logs.map((log: any) => (
+                  <div key={log.id} className="group flex gap-4 items-start hover:bg-zinc-900/50 p-2 rounded transition-colors -mx-2">
+                    <div className="w-32 shrink-0 text-zinc-500 text-xs mt-0.5">
+                      {new Date(log.syncedAt).toLocaleTimeString()}
+                    </div>
+                    <div className="w-24 shrink-0">
+                       <span className={cn(
+                         "text-xs font-bold uppercase tracking-wider",
+                         log.status === 'success' && "text-green-500",
+                         log.status === 'pending' && "text-blue-500",
+                         log.status === 'duplicate' && "text-amber-500",
+                         log.status === 'error' && "text-red-500",
+                       )}>
+                         [{log.status}]
+                       </span>
+                    </div>
+                    <div className="w-24 shrink-0 text-zinc-400 text-xs mt-0.5">
+                      System
+                    </div>
+                    <div className="flex-1 text-zinc-300">
+                      <p>Transaction: {log.givebutterTxnId || 'N/A'}</p>
+                      {log.donorEmail && (
+                        <p className="text-zinc-500 mt-1 text-xs">Donor: {log.donorEmail} • ${log.amount}</p>
+                      )}
+                      {log.errorMessage && (
+                        <p className="text-red-400 mt-1 text-xs">Error: {log.errorMessage}</p>
+                      )}
+                    </div>
                   </div>
-                  <div className="w-24 shrink-0">
-                     <span className={cn(
-                       "text-xs font-bold uppercase tracking-wider",
-                       log.level === 'success' && "text-green-500",
-                       log.level === 'info' && "text-blue-500",
-                       log.level === 'warn' && "text-amber-500",
-                       log.level === 'error' && "text-red-500",
-                     )}>
-                       [{log.level}]
-                     </span>
-                  </div>
-                  <div className="w-24 shrink-0 text-zinc-400 text-xs mt-0.5">
-                    {log.source}
-                  </div>
-                  <div className="flex-1 text-zinc-300">
-                    <p>{log.message}</p>
-                    {log.details && (
-                      <p className="text-zinc-500 mt-1 text-xs">{log.details}</p>
-                    )}
-                  </div>
-                </div>
-              ))}
-              
-              {/* Filler logs for visual volume */}
-              {Array.from({ length: 10 }).map((_, i) => (
-                 <div key={`old-${i}`} className="group flex gap-4 items-start opacity-50 p-2 -mx-2">
-                  <div className="w-32 shrink-0 text-zinc-600 text-xs">
-                    09:00:{10 + i} AM
-                  </div>
-                  <div className="w-24 shrink-0">
-                     <span className="text-xs font-bold uppercase tracking-wider text-zinc-600">
-                       [INFO]
-                     </span>
-                  </div>
-                  <div className="w-24 shrink-0 text-zinc-600 text-xs">
-                    System
-                  </div>
-                  <div className="flex-1 text-zinc-600">
-                    <p>Keep-alive poll successful.</p>
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </ScrollArea>
         </Card>

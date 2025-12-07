@@ -1,7 +1,8 @@
 import express, { type Request, Response, NextFunction } from "express";
-import { registerRoutes } from "./routes";
+import { registerRoutes, initializeServices, cacheService, syncService, givebutterAPI } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
+import cron from "node-cron";
 
 const app = express();
 const httpServer = createServer(app);
@@ -52,6 +53,10 @@ app.use((req, res, next) => {
         logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
       }
 
+      if (logLine.length > 80) {
+        logLine = logLine.slice(0, 79) + "…";
+      }
+
       log(logLine);
     }
   });
@@ -60,7 +65,50 @@ app.use((req, res, next) => {
 });
 
 (async () => {
-  await registerRoutes(httpServer, app);
+  // Initialize API services
+  log('[Server] Initializing services...');
+  const services = initializeServices();
+  
+  // Initialize cache from database or refresh from APIs
+  log('[Server] Loading eTapestry cache...');
+  try {
+    await services.cacheService.loadCacheFromDatabase();
+    
+    // Check if cache needs refresh
+    if (services.cacheService.shouldRefreshCache()) {
+      log('[Server] Cache is stale, refreshing from eTapestry API...');
+      await services.cacheService.initializeCache();
+    } else {
+      log('[Server] Cache loaded successfully from database');
+    }
+  } catch (error) {
+    console.error('[Server] Error loading cache:', error);
+  }
+
+  // Register API routes
+  registerRoutes(app);
+
+  // Setup scheduled sync job (every hour at :05)
+  log('[Server] Setting up scheduled sync job...');
+  cron.schedule('5 * * * *', async () => {
+    log('[Cron] Starting hourly sync job');
+    
+    try {
+      // Get transactions from last 2 hours
+      const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      const transactions = await givebutterAPI.getTransactions(twoHoursAgo, 100);
+
+      if (transactions.length > 0) {
+        log(`[Cron] Found ${transactions.length} transactions to sync`);
+        const result = await syncService.syncTransactions(transactions);
+        log(`[Cron] Sync complete: ${JSON.stringify(result)}`);
+      } else {
+        log('[Cron] No new transactions found');
+      }
+    } catch (error) {
+      console.error('[Cron] Error in scheduled sync:', error);
+    }
+  });
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
@@ -93,6 +141,8 @@ app.use((req, res, next) => {
     },
     () => {
       log(`serving on port ${port}`);
+      log(`📊 Dashboard: http://localhost:${port}`);
+      log(`🔗 Webhook endpoint: http://localhost:${port}/api/webhook/givebutter`);
     },
   );
 })();

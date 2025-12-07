@@ -40,9 +40,9 @@ export class TransformService {
     transaction: GivebutterTransaction,
     udfMap: Record<string, string>
   ): EtapAccount {
-    const contact = transaction.contact || {};
-    const firstName = contact.first_name || 'Unknown';
-    const lastName = contact.last_name || 'Donor';
+    const contact = transaction.contact;
+    const firstName = contact?.first_name || 'Unknown';
+    const lastName = contact?.last_name || 'Donor';
 
     const account: EtapAccount = {
       accountType: 1, // 1 = Individual
@@ -51,9 +51,9 @@ export class TransformService {
         last: lastName,
       },
       sortName: `${lastName}, ${firstName}`,
-      email: contact.email,
-      phones: this.transformPhones(contact.phone),
-      address: this.transformAddress(contact.address),
+      email: contact?.email,
+      phones: this.transformPhones(contact?.phone),
+      address: this.transformAddress(contact?.address),
       accountDefinedValues: [],
     };
 

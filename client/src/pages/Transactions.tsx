@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { Layout } from "@/components/layout/Layout";
-import { mockTransactions } from "@/lib/mockData";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { useQuery } from "@tanstack/react-query";
+
+async function fetchTransactions() {
+  const response = await fetch('/api/transactions');
+  if (!response.ok) throw new Error('Failed to fetch transactions');
+  return response.json();
+}
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -35,10 +41,14 @@ import { useToast } from "@/hooks/use-toast";
 
 export default function Transactions() {
   const [resolveDialogOpen, setResolveDialogOpen] = useState(false);
-  const [selectedTxn, setSelectedTxn] = useState<typeof mockTransactions[0] | null>(null);
+  const [selectedTxn, setSelectedTxn] = useState<any | null>(null);
   const { toast } = useToast();
+  const { data: transactions = [], isLoading } = useQuery({
+    queryKey: ['transactions'],
+    queryFn: fetchTransactions,
+  });
 
-  const handleResolve = (txn: typeof mockTransactions[0]) => {
+  const handleResolve = (txn: any) => {
     setSelectedTxn(txn);
     setResolveDialogOpen(true);
   };
@@ -96,17 +106,25 @@ export default function Transactions() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {mockTransactions.map((txn) => (
+                {isLoading ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Loading transactions...</TableCell>
+                  </TableRow>
+                ) : transactions.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No transactions found. Configure API keys and trigger a sync.</TableCell>
+                  </TableRow>
+                ) : transactions.map((txn: any) => (
                   <TableRow key={txn.id}>
-                    <TableCell className="font-mono text-sm">{txn.date}</TableCell>
+                    <TableCell className="font-mono text-sm">{new Date(txn.date).toLocaleDateString()}</TableCell>
                     <TableCell className="font-medium">{txn.donorName}</TableCell>
                     <TableCell>
                       <div className="flex flex-col">
-                        <span className="text-sm">{txn.campaign}</span>
-                        <span className="text-xs text-muted-foreground">{txn.fund}</span>
+                        <span className="text-sm">{txn.campaign || 'N/A'}</span>
+                        <span className="text-xs text-muted-foreground">{txn.fund || 'N/A'}</span>
                       </div>
                     </TableCell>
-                    <TableCell>${txn.amount.toFixed(2)}</TableCell>
+                    <TableCell>${parseFloat(txn.amount || 0).toFixed(2)}</TableCell>
                     <TableCell>
                       <StatusBadge status={txn.status} />
                     </TableCell>

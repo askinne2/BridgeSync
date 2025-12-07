@@ -4,8 +4,47 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ArrowUpRight, CheckCircle2, Clock, AlertTriangle, RefreshCw, Server } from "lucide-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
+
+async function fetchStats() {
+  const response = await fetch('/api/stats');
+  if (!response.ok) throw new Error('Failed to fetch stats');
+  return response.json();
+}
+
+async function triggerManualSync() {
+  const response = await fetch('/api/sync/manual', { method: 'POST' });
+  if (!response.ok) throw new Error('Failed to trigger sync');
+  return response.json();
+}
 
 export default function Dashboard() {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { data: stats, isLoading } = useQuery({
+    queryKey: ['stats'],
+    queryFn: fetchStats,
+    refetchInterval: 30000, // Refresh every 30 seconds
+  });
+
+  const syncMutation = useMutation({
+    mutationFn: triggerManualSync,
+    onSuccess: (data) => {
+      toast({
+        title: "Sync completed",
+        description: `Synced ${data.success} transactions, ${data.failed} failed, ${data.skipped} skipped.`,
+      });
+      queryClient.invalidateQueries({ queryKey: ['stats'] });
+    },
+    onError: () => {
+      toast({
+        variant: "destructive",
+        title: "Sync failed",
+        description: "Failed to trigger manual sync. Check your API keys.",
+      });
+    },
+  });
   return (
     <Layout>
       <div className="flex items-center justify-between">
@@ -14,11 +53,16 @@ export default function Dashboard() {
           <p className="text-muted-foreground mt-1">Overview of Givebutter to eTapestry synchronization.</p>
         </div>
         <div className="flex gap-3">
-          <Button variant="outline" className="gap-2">
-            <RefreshCw className="w-4 h-4" />
-            Sync Now
+          <Button 
+            variant="outline" 
+            className="gap-2"
+            onClick={() => syncMutation.mutate()}
+            disabled={syncMutation.isPending}
+          >
+            <RefreshCw className={`w-4 h-4 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
+            {syncMutation.isPending ? 'Syncing...' : 'Sync Now'}
           </Button>
-          <Button className="gap-2">
+          <Button className="gap-2" onClick={() => window.location.href = '/config'}>
             <Server className="w-4 h-4" />
             Configure Bridge
           </Button>
@@ -28,37 +72,37 @@ export default function Dashboard() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Synced</CardTitle>
+            <CardTitle className="text-sm font-medium">Today</CardTitle>
             <CheckCircle2 className="h-4 w-4 text-green-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">$124,592</div>
+            <div className="text-2xl font-bold">{isLoading ? '-' : stats?.today || 0}</div>
             <p className="text-xs text-muted-foreground">
-              +20.1% from last month
+              Synced today
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Pending Sync</CardTitle>
+            <CardTitle className="text-sm font-medium">This Week</CardTitle>
             <Clock className="h-4 w-4 text-blue-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">12</div>
+            <div className="text-2xl font-bold">{isLoading ? '-' : stats?.week || 0}</div>
             <p className="text-xs text-muted-foreground">
-              Transactions queued
+              Synced this week
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Duplicates Found</CardTitle>
+            <CardTitle className="text-sm font-medium">All Time</CardTitle>
             <AlertTriangle className="h-4 w-4 text-amber-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">3</div>
+            <div className="text-2xl font-bold">{isLoading ? '-' : stats?.total || 0}</div>
             <p className="text-xs text-muted-foreground">
-              Requires manual review
+              Total synced
             </p>
           </CardContent>
         </Card>
@@ -68,10 +112,9 @@ export default function Dashboard() {
             <ActivityIcon className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">84%</div>
-            <Progress value={84} className="h-2 mt-2" />
+            <div className="text-2xl font-bold">N/A</div>
             <p className="text-xs text-muted-foreground mt-2">
-              842 / 1000 requests this hour
+              Configure API keys to track usage
             </p>
           </CardContent>
         </Card>
@@ -87,24 +130,24 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="space-y-8">
-              {[
-                { name: "Alice Johnson", amount: "$50.00", status: "Success", time: "2 mins ago", type: "Donation" },
-                { name: "Bob Smith", amount: "$100.00", status: "Success", time: "15 mins ago", type: "Donation" },
-                { name: "Carol Williams", amount: "$25.00", status: "Duplicate", time: "1 hour ago", type: "Pledge" },
-                { name: "David Brown", amount: "$500.00", status: "Success", time: "2 hours ago", type: "Donation" },
-                { name: "Eve Davis", amount: "$75.00", status: "Pending", time: "3 hours ago", type: "Recurring" },
-              ].map((item, i) => (
-                <div key={i} className="flex items-center">
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium leading-none">{item.name}</p>
-                    <p className="text-xs text-muted-foreground">{item.type} • {item.time}</p>
+              {isLoading ? (
+                <div className="text-center text-muted-foreground py-8">Loading recent activity...</div>
+              ) : !stats?.recent || stats.recent.length === 0 ? (
+                <div className="text-center text-muted-foreground py-8">No recent syncs. Configure API keys and trigger a manual sync to get started.</div>
+              ) : (
+                stats.recent.slice(0, 5).map((item: any, i: number) => (
+                  <div key={i} className="flex items-center">
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium leading-none">{item.email || 'Unknown donor'}</p>
+                      <p className="text-xs text-muted-foreground">{new Date(item.syncedAt).toLocaleString()}</p>
+                    </div>
+                    <div className="ml-auto font-medium">${item.amount.toFixed(2)}</div>
+                    <div className="ml-4">
+                      <StatusBadge status={item.status} />
+                    </div>
                   </div>
-                  <div className="ml-auto font-medium">{item.amount}</div>
-                  <div className="ml-4">
-                    <StatusBadge status={item.status} />
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </CardContent>
         </Card>
