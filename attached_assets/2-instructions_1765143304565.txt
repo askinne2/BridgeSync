@@ -1,0 +1,867 @@
+# REVISED Replit Bridge Prompt: Givebutter → eTapestry API Integration
+
+**Based on actual eTapestry API documentation analysis**
+
+---
+
+## Critical API Discoveries from Documentation
+
+After reviewing the eTapestry API docs, here are the key findings that change our approach:
+
+### **1. API Architecture: REST with JSON** ✅
+- **Good news**: eTapestry uses modern REST API with JSON (not SOAP!)
+- **Base URL**: `https://api.etapestry.com/v1/`
+- **Authentication**: API Key in header (`x-api-key: YOUR_API_KEY`)
+- **Rate Limit**: 1,000 requests per hour per API key
+
+### **2. Account Management**
+- **Endpoint**: `POST /accounts` (create), `PATCH /accounts/{id}` (update)
+- **Search**: `GET /accounts?email={email}` for duplicate detection
+- **Account Types**: Uses `accountType` field (1 = Individual, 2 = Organization)
+- **Key Fields**: `id`, `ref`, `name`, `sortName`, `email`, `phones`, `address`
+
+### **3. Gift/Transaction Management**
+- **Endpoint**: `POST /gifts` (create), `GET /gifts` (list)
+- **Required Fields**: `accountRef` (links to account), `date`, `amount`, `fund`
+- **Gift Types**: `giftType` field (0 = Cash, 1 = Pledge, 2 = Recurring, 3 = In-Kind, 4 = Stock)
+- **Funds**: Must reference existing fund ID; get list via `GET /funds`
+- **Campaigns**: Must reference existing campaign ID; get list via `GET /campaigns`
+
+### **4. Custom Fields (UDFs - User Defined Fields)**
+- **Critical**: Your 75+ custom fields are accessible via UDFs
+- **Endpoint**: `GET /definedFields` to retrieve UDF schema
+- **Format**: UDFs stored in `accountDefinedValues` array on account object
+- **Structure**: Each UDF has `fieldId`, `value`, `dataType`
+- **Example**:
+```json
+{
+  "accountDefinedValues": [
+    {
+      "fieldId": "123",
+      "value": "SDA Class 2024",
+      "dataType": "Text"
+    },
+    {
+      "fieldId": "456", 
+      "value": "DACA",
+      "dataType": "Text"
+    }
+  ]
+}
+```
+
+### **5. Critical Limitations Discovered**
+- ❌ **No native webhooks**: eTapestry cannot push updates to external systems
+- ❌ **No bulk upsert**: Must check for duplicates manually via GET, then POST or PATCH
+- ⚠️ **Fund/Campaign dependencies**: Gifts require existing fund/campaign IDs (can't create on the fly)
+- ⚠️ **Phone formatting**: Phones stored as array of objects with `type` and `number` fields
+
+---
+
+## Updated Architecture Based on eTapestry API Reality
+
+### **Key Changes to Original Design**
+
+**BEFORE (assumptions)**:
+- Webhook-first approach
+- Simple field mapping
+- Unknown API structure
+
+**AFTER (based on docs)**:
+- **Polling-primary approach** (Givebutter webhooks → bridge → poll eTapestry for conflicts)
+- **UDF field ID mapping** (must map custom field names to eTapestry field IDs)
+- **Pre-fetch fund/campaign lookup** (cache eTapestry funds/campaigns on startup)
+- **Phone/address object transformation** (Givebutter flat fields → eTapestry nested objects)
+
+---
+
+## Revised Data Flow Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    GIVEBUTTER (Source)                           │
+│  • Webhooks: donation.created, contact.updated                  │
+│  • API Polling: GET /transactions (hourly backup)               │
+└────────────────────────┬────────────────────────────────────────┘
+                         │
+                         ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                 REPLIT BRIDGE (Middleware)                       │
+│                                                                  │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │ 1. WEBHOOK RECEIVER                                       │  │
+│  │    POST /webhook/givebutter                              │  │
+│  │    • Validate signature                                   │  │
+│  │    • Queue job → process async                           │  │
+│  └──────────────────────────────────────────────────────────┘  │
+│                         │                                        │
+│                         ▼                                        │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │ 2. TRANSFORMATION ENGINE                                  │  │
+│  │    • Map Givebutter flat JSON → eTapestry objects        │  │
+│  │    • Transform phone: "864-123-4567" → {type:1, number}  │  │
+│  │    • Transform address: flat → {street, city, state...}  │  │
+│  │    • Map campaign name → eTapestry campaign ID (lookup)  │  │
+│  │    • Build UDF array for custom fields                   │  │
+│  └──────────────────────────────────────────────────────────┘  │
+│                         │                                        │
+│                         ▼                                        │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │ 3. DUPLICATE DETECTION                                    │  │
+│  │    GET /accounts?email={donor_email}                     │  │
+│  │    • If found → store account.ref for gift creation      │  │
+│  │    • If not found → proceed to account creation          │  │
+│  └──────────────────────────────────────────────────────────┘  │
+│                         │                                        │
+│         ┌───────────────┴──────────────┐                        │
+│         ▼                                ▼                       │
+│  ┌─────────────────┐            ┌─────────────────┐            │
+│  │ 4a. CREATE      │            │ 4b. UPDATE      │            │
+│  │ POST /accounts  │            │ PATCH /accounts │            │
+│  │ • New donor     │            │ • Existing donor│            │
+│  │ • Return ref    │            │ • Update fields │            │
+│  └────────┬────────┘            └────────┬────────┘            │
+│           │                              │                      │
+│           └──────────────┬───────────────┘                      │
+│                          ▼                                       │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │ 5. CREATE GIFT                                            │  │
+│  │    POST /gifts                                            │  │
+│  │    • accountRef (from step 3 or 4)                       │  │
+│  │    • amount, date, fund, campaign                        │  │
+│  │    • giftType (0=Cash, 2=Recurring if applicable)        │  │
+│  └──────────────────────────────────────────────────────────┘  │
+│                         │                                        │
+│                         ▼                                        │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │ 6. SYNC STATE LOGGING                                     │  │
+│  │    • Store: givebutter_txn_id → etap_account_ref         │  │
+│  │    • Store: givebutter_txn_id → etap_gift_id             │  │
+│  │    • Timestamp, status (success/error)                   │  │
+│  └──────────────────────────────────────────────────────────┘  │
+│                                                                  │
+└─────────────────────────┬────────────────────────────────────────┘
+                          │
+                          ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                  ETAPESTRY (Destination)                         │
+│  • Accounts created/updated via REST API                        │
+│  • Gifts linked to accounts via accountRef                      │
+│  • Custom fields (UDFs) populated                               │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Updated Field Mapping with eTapestry API Structure
+
+### **Contact/Account Mapping**
+
+| Givebutter Field | eTapestry API Field | Transformation Required |
+|------------------|---------------------|-------------------------|
+| `first_name` | `name.first` | Direct (nested object) |
+| `last_name` | `name.last` | Direct (nested object) |
+| `email` | `email` | Direct (string) |
+| `phone` | `phones[0].number` | Array of objects: `{type: 1, number: "8641234567"}` |
+| `address.line1` | `address.street` | Direct (nested object) |
+| `address.city` | `address.city` | Direct |
+| `address.state` | `address.state` | Direct |
+| `address.postal_code` | `address.postalCode` | Direct |
+| `address.country` | `address.country` | Direct |
+| Static: "Givebutter" | `accountDefinedValues[fieldId=XXX]` | UDF - must lookup field ID for "Data Source" |
+
+### **Gift/Transaction Mapping**
+
+| Givebutter Field | eTapestry API Field | Transformation Required |
+|------------------|---------------------|-------------------------|
+| `amount` | `amount` | Direct (number) |
+| `created_at` | `date` | Convert to ISO 8601 format |
+| `campaign.name` | `campaign` | Lookup campaign ID from name; cache mapping |
+| `payment_method` | `giftType` | Map: card→0 (Cash), ach→0, check→0 |
+| `recurring` (boolean) | `giftType` | If true, set to 2 (Recurring) |
+| `id` (Givebutter txn ID) | `gift.note` OR UDF | Store for reconciliation |
+| Default: "Online Donation" | `fund` | Must reference existing fund ID; get from GET /funds |
+
+### **Custom Field (UDF) Mapping**
+
+Based on your eTapestry custom fields, here's how to map to UDFs:
+
+**Step 1: On bridge startup, fetch UDF schema**:
+```javascript
+GET /definedFields
+// Returns array of all custom field definitions:
+[
+  {
+    "id": "123",
+    "name": "Data Source (Account)",
+    "dataType": "Text"
+  },
+  {
+    "id": "456", 
+    "name": "Immigration Status",
+    "dataType": "Text"
+  },
+  // ... etc for all 75 custom fields
+]
+```
+
+**Step 2: Build lookup map**:
+```javascript
+const udfMap = {
+  "Data Source (Account)": "123",
+  "Immigration Status": "456",
+  "SDA Class": "789",
+  // ... etc
+}
+```
+
+**Step 3: When creating/updating account, build UDF array**:
+```javascript
+const accountDefinedValues = [
+  {
+    fieldId: udfMap["Data Source (Account)"],
+    value: "Givebutter",
+    dataType: "Text"
+  }
+]
+```
+
+---
+
+## Critical eTapestry API Patterns to Implement
+
+### **1. Account Creation Payload (POST /accounts)**
+
+```json
+{
+  "accountType": 1,
+  "name": {
+    "first": "María",
+    "last": "González"
+  },
+  "sortName": "González, María",
+  "email": "maria.gonzalez@example.com",
+  "phones": [
+    {
+      "type": 1,
+      "number": "8641234567"
+    }
+  ],
+  "address": {
+    "street": "123 Main St",
+    "city": "Greenville",
+    "state": "SC",
+    "postalCode": "29601",
+    "country": "US"
+  },
+  "accountDefinedValues": [
+    {
+      "fieldId": "123",
+      "value": "Givebutter",
+      "dataType": "Text"
+    }
+  ]
+}
+```
+
+**Response**:
+```json
+{
+  "id": "987654321",
+  "ref": "12345.0.987654321",
+  "name": {
+    "first": "María",
+    "last": "González"
+  },
+  // ... rest of account data
+}
+```
+
+**Key field**: `ref` is what you use to link gifts
+
+---
+
+### **2. Account Update Payload (PATCH /accounts/{id})**
+
+```json
+{
+  "email": "maria.new@example.com",
+  "phones": [
+    {
+      "type": 1,
+      "number": "8649876543"
+    }
+  ],
+  "accountDefinedValues": [
+    {
+      "fieldId": "456",
+      "value": "DACA",
+      "dataType": "Text"
+    }
+  ]
+}
+```
+
+**Important**: PATCH only sends fields you want to update (not full object)
+
+---
+
+### **3. Gift Creation Payload (POST /gifts)**
+
+```json
+{
+  "accountRef": "12345.0.987654321",
+  "date": "2024-12-08T10:30:00Z",
+  "amount": 50.00,
+  "fund": 1,
+  "campaign": 5,
+  "giftType": 0,
+  "note": "Givebutter Transaction ID: gb_txn_abc123xyz"
+}
+```
+
+**Critical**: 
+- `accountRef` must match the `ref` from account creation/search
+- `fund` and `campaign` must be valid IDs (get from `GET /funds` and `GET /campaigns`)
+- `giftType`: 0=Cash, 1=Pledge, 2=Recurring, 3=In-Kind, 4=Stock
+
+---
+
+### **4. Account Search (Duplicate Detection)**
+
+```bash
+GET /accounts?email=maria.gonzalez@example.com
+```
+
+**Response**:
+```json
+{
+  "data": [
+    {
+      "id": "987654321",
+      "ref": "12345.0.987654321",
+      "email": "maria.gonzalez@example.com",
+      // ... rest of account
+    }
+  ],
+  "count": 1
+}
+```
+
+**Logic**:
+- If `count === 0`: Create new account
+- If `count === 1`: Use existing account (grab `ref`)
+- If `count > 1`: Log warning (multiple accounts with same email); use first result
+
+---
+
+## REVISED Comprehensive Replit Prompt
+
+### **FINAL PROMPT FOR AI CODE GENERATION**
+
+You are building a **Givebutter to eTapestry sync bridge** using **Node.js 18+** on **Replit**. 
+
+---
+
+### **TECHNICAL STACK**
+- **Runtime**: Node.js 18+
+- **Web Framework**: Express.js
+- **HTTP Client**: Axios
+- **Scheduling**: node-cron
+- **Logging**: Winston
+- **Database**: Replit DB (built-in key-value store)
+- **Environment**: Replit Secrets for API keys
+
+---
+
+### **API SPECIFICATIONS**
+
+#### **Givebutter API**
+- **Base URL**: `https://api.givebutter.com/v1/`
+- **Auth**: Bearer token in `Authorization` header
+- **Key Endpoints**:
+  - `GET /transactions` - List donations
+  - `GET /contacts` - List supporters
+  - Webhooks: `donation.created`, `contact.updated`
+
+#### **eTapestry API**
+- **Base URL**: `https://api.etapestry.com/v1/`
+- **Auth**: API key in `x-api-key` header
+- **Rate Limit**: 1,000 requests/hour
+- **Key Endpoints**:
+  - `GET /accounts?email={email}` - Search for existing account
+  - `POST /accounts` - Create new account
+  - `PATCH /accounts/{id}` - Update account
+  - `POST /gifts` - Create gift/donation record
+  - `GET /funds` - List available funds (cache on startup)
+  - `GET /campaigns` - List campaigns (cache on startup)
+  - `GET /definedFields` - Get custom field (UDF) definitions (cache on startup)
+
+**Critical eTapestry Data Structures**:
+
+**Account object**:
+```javascript
+{
+  accountType: 1, // 1=Individual, 2=Organization
+  name: { first: "María", last: "González" },
+  sortName: "González, María",
+  email: "maria@example.com",
+  phones: [{ type: 1, number: "8641234567" }], // type: 1=Voice, 2=Mobile, 3=Fax
+  address: {
+    street: "123 Main St",
+    city: "Greenville",
+    state: "SC",
+    postalCode: "29601",
+    country: "US"
+  },
+  accountDefinedValues: [ // Custom fields (UDFs)
+    { fieldId: "123", value: "Givebutter", dataType: "Text" }
+  ]
+}
+```
+
+**Gift object**:
+```javascript
+{
+  accountRef: "12345.0.987654321", // From account.ref
+  date: "2024-12-08T10:30:00Z",
+  amount: 50.00,
+  fund: 1, // Must be valid fund ID from GET /funds
+  campaign: 5, // Must be valid campaign ID from GET /campaigns
+  giftType: 0, // 0=Cash, 1=Pledge, 2=Recurring, 3=In-Kind, 4=Stock
+  note: "Givebutter Transaction ID: gb_txn_abc123"
+}
+```
+
+---
+
+### **CORE FUNCTIONALITY**
+
+#### **1. Startup Initialization**
+On app startup, fetch and cache:
+- `GET /funds` → Store as `fundsMap = { "General Operating": 1, "SDA Scholarship": 2, ... }`
+- `GET /campaigns` → Store as `campaignsMap = { "End of Year 2024": 5, ... }`
+- `GET /definedFields` → Store as `udfMap = { "Data Source (Account)": "123", "Immigration Status": "456", ... }`
+
+These caches prevent repeated API calls; refresh every 24 hours.
+
+---
+
+#### **2. Webhook Receiver** 
+**Endpoint**: `POST /webhook/givebutter`
+
+**Process**:
+1. Validate webhook signature (HMAC with `GIVEBUTTER_WEBHOOK_SECRET`)
+2. Parse event type (`donation.created`, `contact.updated`)
+3. Queue sync job (async processing to avoid webhook timeout)
+4. Return `200 OK` immediately
+
+---
+
+#### **3. Donation Sync Logic**
+
+**Input**: Givebutter donation object from webhook or API poll
+
+**Steps**:
+1. **Extract donor info**: `first_name`, `last_name`, `email`, `phone`, `address`
+2. **Search eTapestry for existing account**:
+   ```javascript
+   const response = await axios.get(`${ETAP_BASE_URL}/accounts?email=${donor.email}`, {
+     headers: { 'x-api-key': ETAP_API_KEY }
+   });
+   
+   let accountRef;
+   if (response.data.count === 0) {
+     // Create new account
+     accountRef = await createEtapAccount(donor);
+   } else {
+     // Use existing account
+     accountRef = response.data.data[0].ref;
+   }
+   ```
+
+3. **Transform Givebutter data → eTapestry format**:
+   - **Phone**: `"864-123-4567"` → `[{ type: 1, number: "8641234567" }]`
+   - **Address**: Flat object → Nested `{ street, city, state, postalCode, country }`
+   - **Campaign**: Name → ID lookup from `campaignsMap`
+   - **Fund**: Default to "General Operating" ID OR map from Givebutter campaign
+
+4. **Create account (if new)**:
+   ```javascript
+   async function createEtapAccount(donor) {
+     const payload = {
+       accountType: 1,
+       name: { first: donor.first_name, last: donor.last_name },
+       sortName: `${donor.last_name}, ${donor.first_name}`,
+       email: donor.email,
+       phones: transformPhones(donor.phone),
+       address: transformAddress(donor.address),
+       accountDefinedValues: [
+         { fieldId: udfMap["Data Source (Account)"], value: "Givebutter", dataType: "Text" }
+       ]
+     };
+     
+     const response = await axios.post(`${ETAP_BASE_URL}/accounts`, payload, {
+       headers: { 'x-api-key': ETAP_API_KEY }
+     });
+     
+     return response.data.ref;
+   }
+   ```
+
+5. **Create gift**:
+   ```javascript
+   async function createEtapGift(accountRef, donation) {
+     const payload = {
+       accountRef: accountRef,
+       date: donation.created_at, // ISO 8601 format
+       amount: parseFloat(donation.amount),
+       fund: fundsMap["General Operating"] || 1, // Default fund
+       campaign: campaignsMap[donation.campaign_name] || null,
+       giftType: donation.recurring ? 2 : 0, // 2=Recurring, 0=Cash
+       note: `Givebutter Transaction ID: ${donation.id}`
+     };
+     
+     const response = await axios.post(`${ETAP_BASE_URL}/gifts`, payload, {
+       headers: { 'x-api-key': ETAP_API_KEY }
+     });
+     
+     return response.data.id;
+   }
+   ```
+
+6. **Log sync state**:
+   ```javascript
+   await replitDB.set(`sync:${donation.id}`, {
+     givebutterTxnId: donation.id,
+     etapAccountRef: accountRef,
+     etapGiftId: giftId,
+     syncedAt: new Date().toISOString(),
+     status: 'success'
+   });
+   ```
+
+---
+
+#### **4. Helper Functions**
+
+**Transform phone**:
+```javascript
+function transformPhones(phoneString) {
+  if (!phoneString) return [];
+  
+  // Remove formatting: "(864) 123-4567" → "8641234567"
+  const cleaned = phoneString.replace(/\D/g, '');
+  
+  return [{ type: 1, number: cleaned }]; // type 1 = Voice
+}
+```
+
+**Transform address**:
+```javascript
+function transformAddress(givebutterAddress) {
+  if (!givebutterAddress) return null;
+  
+  return {
+    street: givebutterAddress.line1,
+    city: givebutterAddress.city,
+    state: givebutterAddress.state,
+    postalCode: givebutterAddress.postal_code,
+    country: givebutterAddress.country || "US"
+  };
+}
+```
+
+---
+
+#### **5. Error Handling**
+
+**Retry logic for API failures**:
+```javascript
+async function retryableRequest(requestFn, maxRetries = 3) {
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      return await requestFn();
+    } catch (error) {
+      if (attempt === maxRetries) throw error;
+      
+      // Exponential backoff: 1s, 2s, 4s
+      const delayMs = Math.pow(2, attempt - 1) * 1000;
+      await new Promise(resolve => setTimeout(resolve, delayMs));
+      
+      logger.warn(`Retry ${attempt}/${maxRetries} after error: ${error.message}`);
+    }
+  }
+}
+```
+
+**Error notification**:
+```javascript
+async function sendErrorAlert(error, context) {
+  if (consecutiveErrors >= 5) {
+    // Send email via SendGrid
+    await sendEmail({
+      to: process.env.ALERT_EMAIL,
+      subject: 'Givebutter→eTapestry Sync Errors',
+      body: `5+ consecutive errors:\n\n${error.stack}\n\nContext: ${JSON.stringify(context)}`
+    });
+  }
+}
+```
+
+---
+
+#### **6. Scheduled Sync Job**
+
+**Run every hour** to catch missed webhooks:
+```javascript
+const cron = require('node-cron');
+
+// Every hour at :05 (e.g., 1:05, 2:05, 3:05)
+cron.schedule('5 * * * *', async () => {
+  logger.info('Starting scheduled sync job');
+  
+  // Get donations from last 2 hours
+  const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  
+  const response = await axios.get(`${GB_BASE_URL}/transactions`, {
+    headers: { 'Authorization': `Bearer ${GB_API_KEY}` },
+    params: { 
+      created_after: twoHoursAgo.toISOString(),
+      limit: 100
+    }
+  });
+  
+  for (const donation of response.data.data) {
+    // Check if already synced
+    const existing = await replitDB.get(`sync:${donation.id}`);
+    if (existing) {
+      logger.debug(`Skipping already-synced donation: ${donation.id}`);
+      continue;
+    }
+    
+    // Process donation (same logic as webhook)
+    await syncDonation(donation);
+  }
+  
+  logger.info('Scheduled sync job complete');
+});
+```
+
+---
+
+#### **7. Admin Dashboard**
+
+**Route**: `GET /` (serves HTML)
+
+**Display**:
+- Total syncs: today / this week / all-time
+- Recent syncs (last 20) with status
+- Error queue
+- Manual trigger buttons
+
+**Simple HTML**:
+```html
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Givebutter↔eTapestry Bridge</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 p-8">
+  <h1 class="text-3xl font-bold mb-4">Sync Dashboard</h1>
+  
+  <div class="grid grid-cols-3 gap-4 mb-8">
+    <div class="bg-white p-4 rounded shadow">
+      <h2 class="text-gray-500">Today</h2>
+      <p class="text-2xl font-bold" id="today-count">-</p>
+    </div>
+    <div class="bg-white p-4 rounded shadow">
+      <h2 class="text-gray-500">This Week</h2>
+      <p class="text-2xl font-bold" id="week-count">-</p>
+    </div>
+    <div class="bg-white p-4 rounded shadow">
+      <h2 class="text-gray-500">All Time</h2>
+      <p class="text-2xl font-bold" id="total-count">-</p>
+    </div>
+  </div>
+  
+  <button onclick="manualSync()" class="bg-blue-500 text-white px-4 py-2 rounded">
+    🔄 Sync Now (Last 24 Hours)
+  </button>
+  
+  <h2 class="text-2xl font-bold mt-8 mb-4">Recent Syncs</h2>
+  <div id="recent-syncs"></div>
+  
+  <script>
+    async function loadStats() {
+      const res = await fetch('/api/stats');
+      const data = await res.json();
+      
+      document.getElementById('today-count').textContent = data.today;
+      document.getElementById('week-count').textContent = data.week;
+      document.getElementById('total-count').textContent = data.total;
+      
+      // Render recent syncs
+      const syncsList = data.recent.map(s => `
+        <div class="bg-white p-3 mb-2 rounded shadow">
+          <span class="${s.status === 'success' ? 'text-green-600' : 'text-red-600'}">
+            ${s.status === 'success' ? '✓' : '✗'}
+          </span>
+          $${s.amount} from ${s.email} - ${new Date(s.syncedAt).toLocaleString()}
+        </div>
+      `).join('');
+      
+      document.getElementById('recent-syncs').innerHTML = syncsList;
+    }
+    
+    async function manualSync() {
+      alert('Starting manual sync...');
+      await fetch('/api/sync/manual', { method: 'POST' });
+      setTimeout(loadStats, 2000); // Refresh after 2 seconds
+    }
+    
+    loadStats();
+    setInterval(loadStats, 30000); // Auto-refresh every 30 seconds
+  </script>
+</body>
+</html>
+```
+
+---
+
+### **FILE STRUCTURE**
+
+Generate this complete structure:
+
+```
+/givebutter-etapestry-bridge
+├── /src
+│   ├── /api
+│   │   ├── givebutter.js        // Givebutter API client
+│   │   └── etapestry.js         // eTapestry API client
+│   ├── /services
+│   │   ├── syncService.js       // Core sync logic
+│   │   ├── transformService.js  // Field transformations
+│   │   └── cacheService.js      // Fund/campaign/UDF caching
+│   ├── /routes
+│   │   ├── webhook.js           // POST /webhook/givebutter
+│   │   ├── api.js               // GET /api/stats, POST /api/sync/manual
+│   │   └── dashboard.js         // GET / (HTML dashboard)
+│   ├── /jobs
+│   │   └── scheduledSync.js     // Hourly cron job
+│   ├── /utils
+│   │   ├── logger.js            // Winston logging
+│   │   ├── retry.js             // Retry logic wrapper
+│   │   └── notify.js            // Email alerts (SendGrid)
+│   └── index.js                 // Main Express app
+├── /public
+│   └── dashboard.html           // Admin UI
+├── package.json
+├── .env.example
+└── README.md
+```
+
+---
+
+### **ENVIRONMENT VARIABLES**
+
+```bash
+# Givebutter
+GIVEBUTTER_API_KEY=gb_live_xxxxxxxxxxxxx
+GIVEBUTTER_WEBHOOK_SECRET=whsec_xxxxxxxxxxxxx
+
+# eTapestry
+ETAPESTRY_API_KEY=xxxxxxxxxxxxxxxxxxxxxxxx
+
+# App Config
+NODE_ENV=production
+PORT=3000
+SYNC_INTERVAL_HOURS=1
+
+# Notifications
+SENDGRID_API_KEY=SG.xxxxxxxxxxxxx
+ALERT_EMAIL=andrew@hispanicalliancesc.org
+```
+
+---
+
+### **KEY IMPLEMENTATION NOTES**
+
+1. **On startup**: Fetch and cache funds, campaigns, UDFs
+2. **Phone transformation**: Strip all non-digits, store as array
+3. **Fund/Campaign mapping**: Use cached IDs; log warning if mapping fails
+4. **Duplicate detection**: Always search by email before creating account
+5. **Gift linking**: Use `accountRef` (not `id`) from account search/creation
+6. **Sync state**: Store in Replit DB to prevent duplicate processing
+7. **Error handling**: Retry 3 times with exponential backoff
+8. **Logging**: Use Winston with daily rotating file + console
+9. **Rate limiting**: Track API calls; sleep if approaching 1,000/hour limit
+10. **Webhook validation**: Verify HMAC signature before processing
+
+---
+
+### **GENERATE COMPLETE, PRODUCTION-READY CODE**
+
+Please create all files with:
+- ✅ Full error handling and retry logic
+- ✅ Detailed comments explaining eTapestry API patterns
+- ✅ Field transformation functions with examples
+- ✅ Webhook signature validation
+- ✅ Admin dashboard with real-time stats
+- ✅ Scheduled sync job with cursor-based pagination
+- ✅ Comprehensive logging (Winston)
+- ✅ Environment variable validation on startup
+
+**Start with `src/api/etapestry.js`** - the eTapestry API client class with methods for:
+- `searchAccountByEmail(email)`
+- `createAccount(accountData)`
+- `updateAccount(id, accountData)`
+- `createGift(giftData)`
+- `getFunds()` (cache)
+- `getCampaigns()` (cache)
+- `getDefinedFields()` (cache)
+
+Then build out remaining services and routes.
+
+---
+
+## Post-Generation Testing Checklist
+
+Once code is generated:
+
+### **Phase 1: API Connection Testing**
+- [ ] Test eTapestry auth: `GET /accounts` returns 200
+- [ ] Test Givebutter auth: `GET /transactions` returns 200
+- [ ] Fetch and log funds, campaigns, UDFs on startup
+
+### **Phase 2: Sync Logic Testing**
+- [ ] Create test donation in Givebutter (use test mode if available)
+- [ ] Verify webhook triggers sync OR manually call sync endpoint
+- [ ] Check eTapestry for new account + gift record
+- [ ] Verify custom field "Data Source (Account)" = "Givebutter"
+
+### **Phase 3: Edge Case Testing**
+- [ ] Repeat donation from same email → Updates account, adds new gift (no duplicate account)
+- [ ] Donation with missing phone/address → Still creates account
+- [ ] Invalid fund/campaign name → Logs warning, uses default fund
+
+### **Phase 4: Production Deployment**
+- [ ] Enable Replit "Always On" ($7/month) OR set up external ping service
+- [ ] Configure Givebutter webhook pointing to `https://[your-repl].repl.co/webhook/givebutter`
+- [ ] Monitor logs for first 48 hours
+- [ ] Set up SendGrid for error alerts
+
+---
+
+## Estimated Build Time
+
+- **AI generates 70% of code**: 2-4 hours
+- **Manual refinement + testing**: 4-6 hours
+- **Deployment + monitoring**: 1-2 hours
+
+**Total MVP**: 8-12 hours to production-ready bridge
+
+---
+
+**Copy this entire revised prompt and paste into your AI coding assistant. The eTapestry API documentation has made this MUCH more precise and achievable. Let me know when you have the generated code and I can help with testing/refinement!**
