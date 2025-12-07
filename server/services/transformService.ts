@@ -5,27 +5,26 @@ export class TransformService {
   /**
    * Transform phone string to eTapestry format
    * Input: "(864) 123-4567" or "864-123-4567"
-   * Output: [{ type: 1, number: "8641234567" }]
+   * Output: [{ type: "Voice", number: "8641234567" }]
    */
-  static transformPhones(phoneString?: string): Array<{ type: number; number: string }> {
+  static transformPhones(phoneString?: string): Array<{ type: string; number: string }> {
     if (!phoneString) return [];
     
-    // Remove all non-digit characters
     const cleaned = phoneString.replace(/\D/g, '');
     
     if (cleaned.length === 0) return [];
     
-    return [{ type: 1, number: cleaned }]; // type 1 = Voice
+    return [{ type: 'Voice', number: cleaned }];
   }
 
   /**
    * Transform Givebutter address to eTapestry format
    */
-  static transformAddress(givebutterAddress?: any): EtapAccount['address'] | undefined {
+  static transformAddress(givebutterAddress?: any): { address?: string; city?: string; state?: string; postalCode?: string; country?: string } | undefined {
     if (!givebutterAddress) return undefined;
     
     return {
-      street: givebutterAddress.line1,
+      address: givebutterAddress.line1,
       city: givebutterAddress.city,
       state: givebutterAddress.state,
       postalCode: givebutterAddress.postal_code,
@@ -44,27 +43,30 @@ export class TransformService {
     const firstName = contact?.first_name || 'Unknown';
     const lastName = contact?.last_name || 'Donor';
 
+    const addressData = this.transformAddress(contact?.address);
+
     const account: EtapAccount = {
-      accountType: 1, // 1 = Individual
-      name: {
-        first: firstName,
-        last: lastName,
-      },
+      accountType: 1,
+      firstName: firstName,
+      lastName: lastName,
       sortName: `${lastName}, ${firstName}`,
       email: contact?.email,
       phones: this.transformPhones(contact?.phone),
-      address: this.transformAddress(contact?.address),
+      address: addressData?.address,
+      city: addressData?.city,
+      state: addressData?.state,
+      postalCode: addressData?.postalCode,
+      country: addressData?.country,
+      personaType: 'Personal',
       accountDefinedValues: [],
     };
 
-    // Add "Data Source" UDF if available
-    const dataSourceFieldId = udfMap['Data Source (Account)'];
-    if (dataSourceFieldId) {
+    const dataSourceFieldName = 'Data Source (Account)';
+    if (udfMap[dataSourceFieldName]) {
       account.accountDefinedValues = [
         {
-          fieldId: dataSourceFieldId,
+          fieldName: dataSourceFieldName,
           value: 'Givebutter',
-          dataType: 'Text',
         },
       ];
     }
@@ -78,33 +80,30 @@ export class TransformService {
   static transformToEtapGift(
     transaction: GivebutterTransaction,
     accountRef: string,
-    fundsMap: Record<string, number>,
-    campaignsMap: Record<string, number>,
-    defaultFundId: number = 1
+    fundsMap: Record<string, string>,
+    campaignsMap: Record<string, string>,
+    defaultFund: string = 'General Operating'
   ): EtapGift {
     const gift: EtapGift = {
       accountRef,
       date: transaction.created_at,
       amount: parseFloat(transaction.amount),
-      fund: defaultFundId,
-      giftType: transaction.recurring ? 2 : 0, // 2 = Recurring, 0 = Cash
+      fund: defaultFund,
       note: `Givebutter Transaction ID: ${transaction.id}`,
+      definedValues: [],
     };
 
-    // Map campaign if available
     if (transaction.campaign?.name) {
-      const campaignId = campaignsMap[transaction.campaign.name];
-      if (campaignId) {
-        gift.campaign = campaignId;
+      const campaignRef = campaignsMap[transaction.campaign.name];
+      if (campaignRef) {
+        gift.campaign = transaction.campaign.name;
       }
     }
 
-    // Try to map fund (could be based on campaign or other logic)
-    // For now, use default fund
     const fundName = 'General Operating';
-    const fundId = fundsMap[fundName];
-    if (fundId) {
-      gift.fund = fundId;
+    const fundRef = fundsMap[fundName];
+    if (fundRef) {
+      gift.fund = fundName;
     }
 
     return gift;

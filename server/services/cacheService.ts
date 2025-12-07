@@ -3,8 +3,8 @@ import { storage } from '../storage';
 
 export class CacheService {
   private etapAPI: ETapestryAPI;
-  private fundsMap: Record<string, number> = {};
-  private campaignsMap: Record<string, number> = {};
+  private fundsMap: Record<string, string> = {};
+  private campaignsMap: Record<string, string> = {};
   private udfMap: Record<string, string> = {};
   private lastCacheUpdate: Date | null = null;
 
@@ -41,11 +41,11 @@ export class CacheService {
 
       // Store in database and memory
       for (const fund of funds) {
-        this.fundsMap[fund.name] = fund.id;
+        this.fundsMap[fund.name] = fund.ref;
         await storage.setCacheValue({
           cacheType: 'funds',
           cacheKey: fund.name,
-          cacheValue: fund.id.toString(),
+          cacheValue: fund.ref,
           metadata: fund,
         });
       }
@@ -69,11 +69,11 @@ export class CacheService {
 
       // Store in database and memory
       for (const campaign of campaigns) {
-        this.campaignsMap[campaign.name] = campaign.id;
+        this.campaignsMap[campaign.name] = campaign.ref;
         await storage.setCacheValue({
           cacheType: 'campaigns',
           cacheKey: campaign.name,
-          cacheValue: campaign.id.toString(),
+          cacheValue: campaign.ref,
           metadata: campaign,
         });
       }
@@ -97,11 +97,11 @@ export class CacheService {
 
       // Store in database and memory
       for (const udf of udfs) {
-        this.udfMap[udf.name] = udf.id;
+        this.udfMap[udf.name] = udf.ref;
         await storage.setCacheValue({
           cacheType: 'udfs',
           cacheKey: udf.name,
-          cacheValue: udf.id,
+          cacheValue: udf.ref,
           metadata: udf,
         });
       }
@@ -127,11 +127,11 @@ export class CacheService {
 
       // Load into memory maps
       funds.forEach(f => {
-        this.fundsMap[f.cacheKey] = parseInt(f.cacheValue);
+        this.fundsMap[f.cacheKey] = f.cacheValue;
       });
 
       campaigns.forEach(c => {
-        this.campaignsMap[c.cacheKey] = parseInt(c.cacheValue);
+        this.campaignsMap[c.cacheKey] = c.cacheValue;
       });
 
       udfs.forEach(u => {
@@ -159,14 +159,14 @@ export class CacheService {
   /**
    * Get funds map
    */
-  getFundsMap(): Record<string, number> {
+  getFundsMap(): Record<string, string> {
     return this.fundsMap;
   }
 
   /**
    * Get campaigns map
    */
-  getCampaignsMap(): Record<string, number> {
+  getCampaignsMap(): Record<string, string> {
     return this.campaignsMap;
   }
 

@@ -13,17 +13,18 @@ let syncService: SyncService;
 
 export function initializeServices() {
   const ETAP_API_KEY = process.env.ETAPESTRY_API_KEY || '';
+  const ETAP_DATABASE_ID = process.env.ETAPESTRY_DATABASE_ID || '';
   const GB_API_KEY = process.env.GIVEBUTTER_API_KEY || '';
   
-  if (!ETAP_API_KEY) {
-    console.warn('[WARNING] ETAPESTRY_API_KEY not set. eTapestry integration will not work.');
+  if (!ETAP_API_KEY || !ETAP_DATABASE_ID) {
+    console.warn('[WARNING] ETAPESTRY_API_KEY or ETAPESTRY_DATABASE_ID not set. eTapestry integration will not work.');
   }
   
   if (!GB_API_KEY) {
     console.warn('[WARNING] GIVEBUTTER_API_KEY not set. Givebutter integration will not work.');
   }
 
-  etapAPI = new ETapestryAPI(ETAP_API_KEY);
+  etapAPI = new ETapestryAPI(ETAP_API_KEY, ETAP_DATABASE_ID);
   givebutterAPI = new GivebutterAPI(GB_API_KEY);
   cacheService = new CacheService(etapAPI);
   syncService = new SyncService(etapAPI, cacheService);
