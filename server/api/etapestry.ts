@@ -425,22 +425,22 @@ ${paramsXml}
   }): string {
     let fieldsXml = '';
     if (search.name !== undefined) {
-      fieldsXml += `        <name>${this.escapeXml(search.name)}</name>\n`;
+      fieldsXml += `<name xsi:type="xsd:string">${this.escapeXml(search.name)}</name>`;
     }
     if (search.address !== undefined) {
-      fieldsXml += `        <address>${this.escapeXml(search.address)}</address>\n`;
+      fieldsXml += `<address xsi:type="xsd:string">${this.escapeXml(search.address)}</address>`;
     }
     if (search.email !== undefined) {
-      fieldsXml += `        <email>${this.escapeXml(search.email)}</email>\n`;
+      fieldsXml += `<email xsi:type="xsd:string">${this.escapeXml(search.email)}</email>`;
     }
     if (search.phoneNumber !== undefined) {
-      fieldsXml += `        <phoneNumber>${this.escapeXml(search.phoneNumber)}</phoneNumber>\n`;
+      fieldsXml += `<phoneNumber xsi:type="xsd:string">${this.escapeXml(search.phoneNumber)}</phoneNumber>`;
     }
     if (search.accountRoleTypes !== undefined) {
-      fieldsXml += `        <accountRoleTypes>${search.accountRoleTypes}</accountRoleTypes>\n`;
+      fieldsXml += `<accountRoleTypes xsi:type="xsd:int">${search.accountRoleTypes}</accountRoleTypes>`;
     }
     if (search.allowEmailOnlyMatch !== undefined) {
-      fieldsXml += `        <allowEmailOnlyMatch>${search.allowEmailOnlyMatch}</allowEmailOnlyMatch>\n`;
+      fieldsXml += `<allowEmailOnlyMatch xsi:type="xsd:boolean">${search.allowEmailOnlyMatch}</allowEmailOnlyMatch>`;
     }
 
     return `<?xml version="1.0" encoding="UTF-8"?>
@@ -448,12 +448,12 @@ ${paramsXml}
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
   xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
   xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
-  xmlns:ser="etapestryAPI/service">
+  xmlns:ser="etapestryAPI/service"
+  xmlns:ns1="http://java.sun.com/jax-rpc-ri/internal">
   <soapenv:Header/>
   <soapenv:Body>
     <ser:getDuplicateAccount soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
-      <duplicateAccountSearch xsi:type="ser:DuplicateAccountSearch">
-${fieldsXml}      </duplicateAccountSearch>
+      <DuplicateAccountSearch_1 xsi:type="ser:DuplicateAccountSearch">${fieldsXml}</DuplicateAccountSearch_1>
     </ser:getDuplicateAccount>
   </soapenv:Body>
 </soapenv:Envelope>`;

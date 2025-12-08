@@ -1,0 +1,114 @@
+[CacheService] Cache initialized successfully
+12:07:51 PM [express] [Server] Hourly sync job is DISABLED (pending account lookup fixes)
+12:07:52 PM [express] serving on port 5000
+12:07:52 PM [express] 📊 Dashboard: http://localhost:5000
+12:07:52 PM [express] 🔗 Webhook endpoint: http://localhost:5000/api/webhook/givebutter
+12:07:53 PM [express] GET /api/etapestry/metadata 200 in 3ms :: {"funds":[{"ref":"Allied4Art","name":…
+12:08:04 PM [express] GET /api/etapestry/metadata 200 in 1ms :: {"funds":[{"ref":"Allied4Art","name":…
+[API] eTapestry lookup with criteria: {
+  accountRef: undefined,
+  email: 'askinne2@gmail.com',
+  firstName: undefined,
+  lastName: undefined
+}
+[eTapestry] Looking up by email: askinne2@gmail.com
+[eTapestry] Searching by email using getDuplicateAccount: askinne2@gmail.com
+[eTapestry] Email search SOAP envelope: <?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope 
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
+  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
+  xmlns:ser="etapestryAPI/service">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <ser:getDuplicateAccount soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+      <duplicateAccountSearch xsi:type="ser:DuplicateAccountSearch">
+        <email>askinne2@gmail.com</email>
+        <allowEmailOnlyMatch>true</allowEmailOnlyMatch>
+      </duplicateAccountSearch>
+    </ser:getDuplicateAccount>
+  </soapenv:Body>
+</soapenv:Envelope>
+[eTapestry API Error - searchAccountByEmail] Request failed with status code 500
+[eTapestry] Fault: caught exception while handling request: deserialization error: unexpected XML reader state. expected: END but found: START: duplicateAccountSearch
+12:09:24 PM [express] GET /api/etapestry/lookup 304 in 120ms :: {"found":false,"matchType":"none","co…
+[API] eTapestry lookup with criteria: {
+  accountRef: '5452',
+  email: undefined,
+  firstName: undefined,
+  lastName: undefined
+}
+[eTapestry] Looking up by account ref: 5452
+[eTapestry] Detected numeric account ID, using getAccountById
+[eTapestry] Getting account by ID: 5452
+[eTapestry] SOAP Request: <?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope 
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
+  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
+  xmlns:ser="etapestryAPI/service"
+  xmlns:ns1="http://java.sun.com/jax-rpc-ri/internal">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <ser:getAccountById soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+<int_1 xsi:type="xsd:int">5452</int_1>
+    </ser:getAccountById>
+  </soapenv:Body>
+</soapenv:Envelope>
+[eTapestry] getAccountById raw response (first 500 chars): <?xml version="1.0" encoding="UTF-8"?><env:Envelope xmlns:env="http://schemas.xmlsoap.org/soap/envelope/" xmlns:enc="http://schemas.xmlsoap.org/soap/encoding/" xmlns:ns0="etapestryAPI/service" xmlns:ns1="http://java.sun.com/jax-rpc-ri/internal" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><env:Body><ns0:getAccountByIdResponse env:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><result href="#ID1"/></ns0:getAccountByIdResponse><ns0:A
+[eTapestry] getAccountById result: Found: Andrew Skinner
+12:11:49 PM [express] GET /api/etapestry/lookup 200 in 231ms :: {"found":true,"matchType":"account_re…
+[API] eTapestry lookup with criteria: {
+  accountRef: undefined,
+  email: 'andrew@hispanicalliancesc.com',
+  firstName: undefined,
+  lastName: undefined
+}
+[eTapestry] Looking up by email: andrew@hispanicalliancesc.com
+[eTapestry] Searching by email using getDuplicateAccount: andrew@hispanicalliancesc.com
+[eTapestry] Email search SOAP envelope: <?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope 
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
+  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
+  xmlns:ser="etapestryAPI/service">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <ser:getDuplicateAccount soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+      <duplicateAccountSearch xsi:type="ser:DuplicateAccountSearch">
+        <email>andrew@hispanicalliancesc.com</email>
+        <allowEmailOnlyMatch>true</allowEmailOnlyMatch>
+      </duplicateAccountSearch>
+    </ser:getDuplicateAccount>
+  </soapenv:Body>
+</soapenv:Envelope>
+[eTapestry API Error - searchAccountByEmail] Request failed with status code 500
+[eTapestry] Fault: caught exception while handling request: deserialization error: unexpected XML reader state. expected: END but found: START: duplicateAccountSearch
+12:12:00 PM [express] GET /api/etapestry/lookup 200 in 130ms :: {"found":false,"matchType":"none","co…
+[API] eTapestry lookup with criteria: {
+  accountRef: undefined,
+  email: undefined,
+  firstName: 'Andrew',
+  lastName: 'Skinner'
+}
+[eTapestry] Looking up by name: Andrew Skinner
+[eTapestry] Searching by name using getDuplicateAccount: Andrew Skinner
+[eTapestry] Name search SOAP envelope: <?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope 
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
+  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
+  xmlns:ser="etapestryAPI/service">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <ser:getDuplicateAccount soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+      <duplicateAccountSearch xsi:type="ser:DuplicateAccountSearch">
+        <name>Andrew Skinner</name>
+        <accountRoleTypes>1</accountRoleTypes>
+      </duplicateAccountSearch>
+    </ser:getDuplicateAccount>
+  </soapenv:Body>
+</soapenv:Envelope>
+[eTapestry API Error - searchAccountByName] Request failed with status code 500
+[eTapestry] Fault: caught exception while handling request: deserialization error: unexpected XML reader state. expected: END but found: START: duplicateAccountSearch
+12:12:07 PM [express] GET /api/etapestry/lookup 304 in 78ms :: {"found":false,"matchType":"none","con…
