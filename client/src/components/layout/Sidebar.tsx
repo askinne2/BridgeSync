@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { cn } from '@/lib/utils';
 import {
@@ -11,7 +10,11 @@ import {
   ArrowLeftRight
 } from 'lucide-react';
 
-export function Sidebar() {
+interface SidebarProps {
+  onNavigate?: () => void;
+}
+
+export function Sidebar({ onNavigate }: SidebarProps = {}) {
   const [location] = useLocation();
 
   const navigation = [
@@ -21,6 +24,10 @@ export function Sidebar() {
     { name: 'Field Mapping', href: '/mapping', icon: GitCompare },
     { name: 'Configuration', href: '/config', icon: Settings },
   ];
+
+  const handleClick = () => {
+    if (onNavigate) onNavigate();
+  };
 
   return (
     <div className="flex flex-col h-full w-64 bg-sidebar text-sidebar-foreground border-r border-sidebar-border">
@@ -40,7 +47,7 @@ export function Sidebar() {
         {navigation.map((item) => {
           const isActive = location === item.href;
           return (
-            <Link key={item.name} href={item.href}>
+            <Link key={item.name} href={item.href} onClick={handleClick}>
               <div
                 className={cn(
                   'flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-md transition-colors cursor-pointer',

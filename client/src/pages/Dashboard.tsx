@@ -47,24 +47,27 @@ export default function Dashboard() {
   });
   return (
     <Layout>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">Dashboard</h1>
-          <p className="text-muted-foreground mt-1">Overview of Givebutter to eTapestry synchronization.</p>
+          <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-foreground">Dashboard</h1>
+          <p className="text-sm md:text-base text-muted-foreground mt-1">Overview of Givebutter to eTapestry synchronization.</p>
         </div>
-        <div className="flex gap-3">
+        <div className="flex gap-2 sm:gap-3">
           <Button 
             variant="outline" 
-            className="gap-2"
+            className="gap-2 flex-1 sm:flex-none"
+            size="sm"
             onClick={() => syncMutation.mutate()}
             disabled={syncMutation.isPending}
           >
             <RefreshCw className={`w-4 h-4 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
-            {syncMutation.isPending ? 'Syncing...' : 'Sync Now'}
+            <span className="hidden sm:inline">{syncMutation.isPending ? 'Syncing...' : 'Sync Now'}</span>
+            <span className="sm:hidden">{syncMutation.isPending ? '...' : 'Sync'}</span>
           </Button>
-          <Button className="gap-2" onClick={() => window.location.href = '/config'}>
+          <Button className="gap-2 flex-1 sm:flex-none" size="sm" onClick={() => window.location.href = '/config'}>
             <Server className="w-4 h-4" />
-            Configure Bridge
+            <span className="hidden sm:inline">Configure Bridge</span>
+            <span className="sm:hidden">Config</span>
           </Button>
         </div>
       </div>
@@ -120,8 +123,8 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
-        <Card className="col-span-4">
+      <div className="grid gap-4 lg:grid-cols-7">
+        <Card className="lg:col-span-4">
           <CardHeader>
             <CardTitle>Recent Activity</CardTitle>
             <CardDescription>
@@ -152,7 +155,7 @@ export default function Dashboard() {
           </CardContent>
         </Card>
         
-        <Card className="col-span-3">
+        <Card className="lg:col-span-3">
           <CardHeader>
             <CardTitle>System Health</CardTitle>
             <CardDescription>

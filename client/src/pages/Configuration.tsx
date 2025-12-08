@@ -23,8 +23,8 @@ export default function Configuration() {
     <Layout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Configuration</h1>
-          <p className="text-muted-foreground mt-1">Manage API keys and connection settings.</p>
+          <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Configuration</h1>
+          <p className="text-sm md:text-base text-muted-foreground mt-1">Manage API keys and connection settings.</p>
         </div>
 
         <div className="grid gap-6">
@@ -43,14 +43,14 @@ export default function Configuration() {
             <CardContent className="space-y-4">
               <div className="grid gap-2">
                 <Label htmlFor="etap-key">API Key</Label>
-                <div className="flex gap-2">
-                  <Input id="etap-key" type="password" value="************************" readOnly className="font-mono bg-muted/50" />
-                  <Button variant="outline">Update</Button>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Input id="etap-key" type="password" value="************************" readOnly className="font-mono bg-muted/50 text-sm" />
+                  <Button variant="outline" size="sm" className="shrink-0">Update</Button>
                 </div>
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="etap-db">Database Ref (Optional)</Label>
-                <Input id="etap-db" placeholder="e.g. MyOrg" defaultValue="NonProfitDemo" />
+                <Input id="etap-db" placeholder="e.g. MyOrg" defaultValue="NonProfitDemo" className="text-sm" />
               </div>
               
               <Alert className="bg-green-50 border-green-200 text-green-800">
@@ -78,14 +78,14 @@ export default function Configuration() {
             <CardContent className="space-y-4">
                <div className="grid gap-2">
                 <Label htmlFor="gb-key">API Key (Read Only)</Label>
-                <div className="flex gap-2">
-                  <Input id="gb-key" type="password" value="sk_live_****************" readOnly className="font-mono bg-muted/50" />
-                  <Button variant="outline">Update</Button>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Input id="gb-key" type="password" value="sk_live_****************" readOnly className="font-mono bg-muted/50 text-sm" />
+                  <Button variant="outline" size="sm" className="shrink-0">Update</Button>
                 </div>
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="gb-webhook">Webhook Signing Secret</Label>
-                <Input id="gb-webhook" type="password" value="whsec_****************" />
+                <Input id="gb-webhook" type="password" value="whsec_****************" className="text-sm" />
               </div>
             </CardContent>
           </Card>

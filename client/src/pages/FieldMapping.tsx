@@ -18,28 +18,30 @@ export default function FieldMapping() {
   return (
     <Layout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">Field Mapping</h1>
-            <p className="text-muted-foreground mt-1">Map Givebutter transaction data to eTapestry fields.</p>
+            <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Field Mapping</h1>
+            <p className="text-sm md:text-base text-muted-foreground mt-1">Map Givebutter transaction data to eTapestry fields.</p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" className="gap-2">
+            <Button variant="outline" size="sm" className="gap-2">
               <RefreshCw className="w-4 h-4" />
-              Refresh Schema
+              <span className="hidden sm:inline">Refresh Schema</span>
+              <span className="sm:hidden">Refresh</span>
             </Button>
-            <Button className="gap-2">
+            <Button size="sm" className="gap-2">
               <Plus className="w-4 h-4" />
-              Add Mapping
+              <span className="hidden sm:inline">Add Mapping</span>
+              <span className="sm:hidden">Add</span>
             </Button>
           </div>
         </div>
 
         <Tabs defaultValue="contact" className="space-y-4">
-          <TabsList>
-            <TabsTrigger value="contact">Contact Fields</TabsTrigger>
-            <TabsTrigger value="gift">Gift Fields</TabsTrigger>
-            <TabsTrigger value="udf">Custom Fields (UDFs)</TabsTrigger>
+          <TabsList className="w-full sm:w-auto flex overflow-x-auto">
+            <TabsTrigger value="contact" className="flex-1 sm:flex-none text-xs sm:text-sm">Contact</TabsTrigger>
+            <TabsTrigger value="gift" className="flex-1 sm:flex-none text-xs sm:text-sm">Gift</TabsTrigger>
+            <TabsTrigger value="udf" className="flex-1 sm:flex-none text-xs sm:text-sm">Custom (UDFs)</TabsTrigger>
           </TabsList>
 
           <TabsContent value="contact" className="space-y-4">
@@ -100,46 +102,47 @@ export default function FieldMapping() {
 
 function MappingTable({ mappings }: { mappings: typeof mockMappings }) {
   return (
+    <div className="overflow-x-auto -mx-4 sm:mx-0">
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead className="w-[300px]">Givebutter Field</TableHead>
-          <TableHead className="w-[50px]"></TableHead>
-          <TableHead className="w-[300px]">eTapestry Field</TableHead>
-          <TableHead>Logic / Type</TableHead>
-          <TableHead className="text-right">Actions</TableHead>
+          <TableHead className="min-w-[150px] sm:w-[300px] whitespace-nowrap">Givebutter Field</TableHead>
+          <TableHead className="w-[50px] hidden sm:table-cell"></TableHead>
+          <TableHead className="min-w-[150px] sm:w-[300px] whitespace-nowrap">eTapestry Field</TableHead>
+          <TableHead className="hidden md:table-cell whitespace-nowrap">Logic / Type</TableHead>
+          <TableHead className="text-right whitespace-nowrap">Actions</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {mappings.map((mapping) => (
           <TableRow key={mapping.id}>
             <TableCell>
-              <div className="flex items-center gap-2 font-mono text-sm bg-muted/50 p-1.5 rounded w-fit border">
+              <div className="flex items-center gap-2 font-mono text-xs sm:text-sm bg-muted/50 p-1.5 rounded w-fit border max-w-[120px] sm:max-w-none truncate">
                 {mapping.sourceField}
               </div>
             </TableCell>
-            <TableCell>
+            <TableCell className="hidden sm:table-cell">
               <ArrowRight className="w-4 h-4 text-muted-foreground" />
             </TableCell>
             <TableCell>
-               <div className="flex items-center gap-2 font-mono text-sm bg-blue-50 text-blue-700 p-1.5 rounded w-fit border border-blue-100">
+               <div className="flex items-center gap-2 font-mono text-xs sm:text-sm bg-blue-50 text-blue-700 p-1.5 rounded w-fit border border-blue-100 max-w-[120px] sm:max-w-none truncate">
                 {mapping.targetField}
               </div>
             </TableCell>
-            <TableCell>
-              <div className="flex gap-2">
-                <Badge variant="outline" className="font-normal bg-background">
+            <TableCell className="hidden md:table-cell">
+              <div className="flex gap-2 flex-wrap">
+                <Badge variant="outline" className="font-normal bg-background text-xs">
                   {mapping.type}
                 </Badge>
                 {(mapping.transform || mapping.lookupTable) && (
-                   <Badge variant="secondary" className="font-normal">
+                   <Badge variant="secondary" className="font-normal text-xs">
                    {mapping.transform || mapping.lookupTable}
                   </Badge>
                 )}
               </div>
             </TableCell>
             <TableCell className="text-right">
-              <div className="flex justify-end gap-2">
+              <div className="flex justify-end gap-1">
                 <Button variant="ghost" size="icon" className="h-8 w-8">
                   <Edit2 className="w-4 h-4" />
                 </Button>
@@ -152,5 +155,6 @@ function MappingTable({ mappings }: { mappings: typeof mockMappings }) {
         ))}
       </TableBody>
     </Table>
+    </div>
   );
 }

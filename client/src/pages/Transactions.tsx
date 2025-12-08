@@ -64,19 +64,20 @@ export default function Transactions() {
   return (
     <Layout>
       <div className="space-y-6">
-         <div className="flex items-center justify-between">
+         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">Transactions</h1>
-            <p className="text-muted-foreground mt-1">History of all processed donations and pledges.</p>
+            <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Transactions</h1>
+            <p className="text-sm md:text-base text-muted-foreground mt-1">History of all processed donations and pledges.</p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" className="gap-2">
+            <Button variant="outline" size="sm" className="gap-2">
               <Filter className="w-4 h-4" />
-              Filter
+              <span className="hidden sm:inline">Filter</span>
             </Button>
-            <Button variant="outline" className="gap-2">
+            <Button variant="outline" size="sm" className="gap-2">
               <Download className="w-4 h-4" />
-              Export CSV
+              <span className="hidden sm:inline">Export CSV</span>
+              <span className="sm:hidden">Export</span>
             </Button>
           </div>
         </div>
@@ -93,16 +94,17 @@ export default function Transactions() {
                <Input placeholder="Search by donor name, email, or transaction ID..." className="max-w-md" />
             </div>
             
+            <div className="overflow-x-auto -mx-4 sm:mx-0">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Donor</TableHead>
-                  <TableHead>Campaign / Fund</TableHead>
-                  <TableHead>Amount</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>eTap Ref</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead className="whitespace-nowrap">Date</TableHead>
+                  <TableHead className="whitespace-nowrap">Donor</TableHead>
+                  <TableHead className="hidden md:table-cell whitespace-nowrap">Campaign / Fund</TableHead>
+                  <TableHead className="whitespace-nowrap">Amount</TableHead>
+                  <TableHead className="whitespace-nowrap">Status</TableHead>
+                  <TableHead className="hidden lg:table-cell whitespace-nowrap">eTap Ref</TableHead>
+                  <TableHead className="text-right whitespace-nowrap">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -116,19 +118,19 @@ export default function Transactions() {
                   </TableRow>
                 ) : transactions.map((txn: any) => (
                   <TableRow key={txn.id}>
-                    <TableCell className="font-mono text-sm">{new Date(txn.date).toLocaleDateString()}</TableCell>
-                    <TableCell className="font-medium">{txn.donorName}</TableCell>
-                    <TableCell>
+                    <TableCell className="font-mono text-xs sm:text-sm whitespace-nowrap">{new Date(txn.date).toLocaleDateString()}</TableCell>
+                    <TableCell className="font-medium max-w-[120px] sm:max-w-none truncate">{txn.donorName}</TableCell>
+                    <TableCell className="hidden md:table-cell">
                       <div className="flex flex-col">
                         <span className="text-sm">{txn.campaign || 'N/A'}</span>
                         <span className="text-xs text-muted-foreground">{txn.fund || 'N/A'}</span>
                       </div>
                     </TableCell>
-                    <TableCell>${parseFloat(txn.amount || 0).toFixed(2)}</TableCell>
+                    <TableCell className="whitespace-nowrap">${parseFloat(txn.amount || 0).toFixed(2)}</TableCell>
                     <TableCell>
                       <StatusBadge status={txn.status} />
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground">
+                    <TableCell className="hidden lg:table-cell font-mono text-xs text-muted-foreground">
                       {txn.etapestryRef || '-'}
                     </TableCell>
                     <TableCell className="text-right">
@@ -161,6 +163,7 @@ export default function Transactions() {
                 ))}
               </TableBody>
             </Table>
+            </div>
           </CardContent>
         </Card>
 
