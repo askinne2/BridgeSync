@@ -384,8 +384,6 @@ ${paramsXml}
       const response = await this.sendSoapRequest('getDuplicateAccount', {
         DuplicateAccountSearch_1: {
           email: email,
-          accountRoleTypes: 1,
-          allowEmailOnlyMatch: true,
         },
       });
 
@@ -446,8 +444,6 @@ ${paramsXml}
       const response = await this.sendSoapRequest('getDuplicateAccount', {
         DuplicateAccountSearch_1: {
           name: fullName,
-          accountRoleTypes: 1,
-          allowEmailOnlyMatch: false,
         },
       });
 
