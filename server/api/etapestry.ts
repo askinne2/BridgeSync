@@ -381,24 +381,83 @@ ${paramsXml}
       await this.ensureSession();
       console.log('[eTapestry] Searching by email using getDuplicateAccount:', email);
 
-      const params = {
-        DuplicateAccountSearch_1: {
-          email: email,
-          allowEmailOnlyMatch: true,
-        },
-      };
-      console.log('[eTapestry] Email search params:', JSON.stringify(params, null, 2));
+      const envelope = this.buildDuplicateAccountSearchEnvelope({
+        email: email,
+        allowEmailOnlyMatch: true,
+      });
+      console.log('[eTapestry] Email search SOAP envelope:', envelope);
       
-      const response = await this.sendSoapRequest('getDuplicateAccount', params);
+      const headers: Record<string, string> = {
+        'Content-Type': 'text/xml; charset=utf-8',
+        'SOAPAction': 'getDuplicateAccount',
+      };
+      if (this.sessionCookie) {
+        headers['Cookie'] = this.sessionCookie;
+      }
 
-      console.log('[eTapestry] getDuplicateAccount (email) raw response (first 500 chars):', response.substring(0, 500));
-      const account = this.parseAccountFromXml(response);
+      const response = await axios.post(this.serviceUrl, envelope, {
+        headers,
+        timeout: 60000,
+        httpsAgent: new https.Agent({ rejectUnauthorized: true }),
+      });
+
+      console.log('[eTapestry] getDuplicateAccount (email) raw response (first 500 chars):', response.data.substring(0, 500));
+      const account = this.parseAccountFromXml(response.data);
       console.log(`[eTapestry] Email search result:`, account ? `Found: ${account.name}` : 'Not found');
       return account;
     } catch (error: any) {
       console.error('[eTapestry API Error - searchAccountByEmail]', error.message || error);
+      if (error.response?.data) {
+        const faultMessage = this.extractFaultFromXml(error.response.data);
+        console.error('[eTapestry] Fault:', faultMessage);
+      }
       return null;
     }
+  }
+
+  private buildDuplicateAccountSearchEnvelope(search: {
+    name?: string;
+    address?: string;
+    email?: string;
+    phoneNumber?: string;
+    accountRoleTypes?: number;
+    allowEmailOnlyMatch?: boolean;
+  }): string {
+    let fieldsXml = '';
+    if (search.name !== undefined) {
+      fieldsXml += `<name xsi:type="xsd:string">${this.escapeXml(search.name)}</name>`;
+    }
+    if (search.address !== undefined) {
+      fieldsXml += `<address xsi:type="xsd:string">${this.escapeXml(search.address)}</address>`;
+    }
+    if (search.email !== undefined) {
+      fieldsXml += `<email xsi:type="xsd:string">${this.escapeXml(search.email)}</email>`;
+    }
+    if (search.phoneNumber !== undefined) {
+      fieldsXml += `<phoneNumber xsi:type="xsd:string">${this.escapeXml(search.phoneNumber)}</phoneNumber>`;
+    }
+    if (search.accountRoleTypes !== undefined) {
+      fieldsXml += `<accountRoleTypes xsi:type="xsd:int">${search.accountRoleTypes}</accountRoleTypes>`;
+    }
+    if (search.allowEmailOnlyMatch !== undefined) {
+      fieldsXml += `<allowEmailOnlyMatch xsi:type="xsd:boolean">${search.allowEmailOnlyMatch}</allowEmailOnlyMatch>`;
+    }
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope 
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
+  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
+  xmlns:ser="etapestryAPI/service">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <ser:getDuplicateAccount soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+      <DuplicateAccountSearch_1 xsi:type="ser:DuplicateAccountSearch">
+${fieldsXml}
+      </DuplicateAccountSearch_1>
+    </ser:getDuplicateAccount>
+  </soapenv:Body>
+</soapenv:Envelope>`;
   }
 
   async getAccountById(id: number): Promise<EtapAccount | null> {
@@ -445,22 +504,36 @@ ${paramsXml}
       const fullName = `${firstName} ${lastName}`.trim();
       console.log('[eTapestry] Searching by name using getDuplicateAccount:', fullName);
 
-      const params = {
-        DuplicateAccountSearch_1: {
-          name: fullName,
-          allowNameOnlyMatch: true,
-        },
-      };
-      console.log('[eTapestry] Name search params:', JSON.stringify(params, null, 2));
+      const envelope = this.buildDuplicateAccountSearchEnvelope({
+        name: fullName,
+        accountRoleTypes: 1,
+      });
+      console.log('[eTapestry] Name search SOAP envelope:', envelope);
       
-      const response = await this.sendSoapRequest('getDuplicateAccount', params);
+      const headers: Record<string, string> = {
+        'Content-Type': 'text/xml; charset=utf-8',
+        'SOAPAction': 'getDuplicateAccount',
+      };
+      if (this.sessionCookie) {
+        headers['Cookie'] = this.sessionCookie;
+      }
 
-      console.log('[eTapestry] getDuplicateAccount raw response (first 500 chars):', response.substring(0, 500));
-      const account = this.parseAccountFromXml(response);
+      const response = await axios.post(this.serviceUrl, envelope, {
+        headers,
+        timeout: 60000,
+        httpsAgent: new https.Agent({ rejectUnauthorized: true }),
+      });
+
+      console.log('[eTapestry] getDuplicateAccount raw response (first 500 chars):', response.data.substring(0, 500));
+      const account = this.parseAccountFromXml(response.data);
       console.log(`[eTapestry] Name search result:`, account ? `Found: ${account.name}` : 'Not found');
       return account;
     } catch (error: any) {
       console.error('[eTapestry API Error - searchAccountByName]', error.message || error);
+      if (error.response?.data) {
+        const faultMessage = this.extractFaultFromXml(error.response.data);
+        console.error('[eTapestry] Fault:', faultMessage);
+      }
       return null;
     }
   }
