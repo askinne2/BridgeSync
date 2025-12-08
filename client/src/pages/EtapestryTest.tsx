@@ -30,7 +30,7 @@ interface EtapAccount {
 
 interface LookupResult {
   found: boolean;
-  matchType: 'account_ref' | 'email' | 'name' | 'none';
+  matchType: 'account_ref' | 'email' | 'name_email' | 'name_phone' | 'none';
   confidence: number;
   account: EtapAccount | null;
   potentialDuplicates: EtapAccount[];
@@ -40,6 +40,7 @@ interface LookupResult {
     firstName?: string;
     lastName?: string;
   };
+  searchNote?: string;
 }
 
 async function lookupAccount(params: {
@@ -103,8 +104,19 @@ export default function EtapestryTest() {
     switch (matchType) {
       case 'account_ref': return 'bg-green-100 text-green-700';
       case 'email': return 'bg-blue-100 text-blue-700';
-      case 'name': return 'bg-amber-100 text-amber-700';
+      case 'name_email': return 'bg-purple-100 text-purple-700';
+      case 'name_phone': return 'bg-amber-100 text-amber-700';
       default: return 'bg-gray-100 text-gray-700';
+    }
+  };
+
+  const getMatchTypeLabel = (matchType: string) => {
+    switch (matchType) {
+      case 'account_ref': return 'Account ID';
+      case 'email': return 'Email';
+      case 'name_email': return 'Name + Email';
+      case 'name_phone': return 'Name + Phone';
+      default: return 'None';
     }
   };
 
@@ -191,7 +203,13 @@ export default function EtapestryTest() {
                     onChange={(e) => setFullName(e.target.value)}
                     data-testid="input-fullName"
                   />
-                  <p className="text-xs text-muted-foreground">Name will be parsed into first/last and normalized (handles nicknames like Bob → Robert)</p>
+                  <Alert variant="default" className="mt-2">
+                    <Info className="h-4 w-4" />
+                    <AlertDescription className="text-xs">
+                      <strong>API Limitation:</strong> eTapestry requires name + (email OR phone OR address) for duplicate searches. 
+                      Name-only search is not supported. Use email search for best results.
+                    </AlertDescription>
+                  </Alert>
                 </div>
               </TabsContent>
             </Tabs>
@@ -234,9 +252,7 @@ export default function EtapestryTest() {
                 </CardTitle>
                 <div className="flex items-center gap-2">
                   <Badge className={getMatchTypeColor(lookupResult.matchType)} data-testid="badge-match-type">
-                    {lookupResult.matchType === 'account_ref' ? 'By Account #' :
-                     lookupResult.matchType === 'email' ? 'By Email' :
-                     lookupResult.matchType === 'name' ? 'By Name' : 'No Match'}
+                    {getMatchTypeLabel(lookupResult.matchType)}
                   </Badge>
                   <span className={`font-bold ${getConfidenceColor(lookupResult.confidence)}`} data-testid="text-confidence">
                     {lookupResult.confidence}% confidence
@@ -273,6 +289,14 @@ export default function EtapestryTest() {
                   <User className="w-12 h-12 mx-auto mb-4 opacity-50" />
                   <p>No matching account found in eTapestry.</p>
                   <p className="text-sm mt-2">A new account would need to be created for this donor.</p>
+                  {lookupResult.searchNote && (
+                    <Alert variant="default" className="mt-4 text-left">
+                      <Info className="h-4 w-4" />
+                      <AlertDescription className="text-sm">
+                        {lookupResult.searchNote}
+                      </AlertDescription>
+                    </Alert>
+                  )}
                 </div>
               )}
             </CardContent>

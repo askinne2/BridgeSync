@@ -497,17 +497,17 @@ ${paramsXml}
     }
   }
 
-  async searchAccountByName(firstName: string, lastName: string): Promise<EtapAccount | null> {
+  async searchAccountByNameAndEmail(firstName: string, lastName: string, email: string): Promise<EtapAccount | null> {
     try {
       await this.ensureSession();
       const fullName = `${firstName} ${lastName}`.trim();
-      console.log('[eTapestry] Searching by name using getDuplicateAccount:', fullName);
+      console.log('[eTapestry] Searching by name+email using getDuplicateAccount:', fullName, email);
 
       const envelope = this.buildDuplicateAccountSearchEnvelope({
+        email: email,
         name: fullName,
-        accountRoleTypes: 1,
       });
-      console.log('[eTapestry] Name search SOAP envelope:', envelope);
+      console.log('[eTapestry] Name+Email search SOAP envelope:', envelope);
       
       const headers: Record<string, string> = {
         'Content-Type': 'text/xml; charset=utf-8',
@@ -523,16 +523,50 @@ ${paramsXml}
         httpsAgent: new https.Agent({ rejectUnauthorized: true }),
       });
 
-      console.log('[eTapestry] getDuplicateAccount raw response (first 500 chars):', response.data.substring(0, 500));
+      console.log('[eTapestry] getDuplicateAccount (name+email) raw response (first 500 chars):', response.data.substring(0, 500));
       const account = this.parseAccountFromXml(response.data);
-      console.log(`[eTapestry] Name search result:`, account ? `Found: ${account.name}` : 'Not found');
+      console.log(`[eTapestry] Name+Email search result:`, account ? `Found: ${account.name}` : 'Not found');
       return account;
     } catch (error: any) {
-      console.error('[eTapestry API Error - searchAccountByName]', error.message || error);
+      console.error('[eTapestry API Error - searchAccountByNameAndEmail]', error.message || error);
       if (error.response?.data) {
         const faultMessage = this.extractFaultFromXml(error.response.data);
         console.error('[eTapestry] Fault:', faultMessage);
       }
+      return null;
+    }
+  }
+
+  async searchAccountByNameAndPhone(firstName: string, lastName: string, phone: string): Promise<EtapAccount | null> {
+    try {
+      await this.ensureSession();
+      const fullName = `${firstName} ${lastName}`.trim();
+      console.log('[eTapestry] Searching by name+phone using getDuplicateAccount:', fullName, phone);
+
+      const envelope = this.buildDuplicateAccountSearchEnvelope({
+        name: fullName,
+        phoneNumber: phone,
+      });
+      
+      const headers: Record<string, string> = {
+        'Content-Type': 'text/xml; charset=utf-8',
+        'SOAPAction': 'getDuplicateAccount',
+      };
+      if (this.sessionCookie) {
+        headers['Cookie'] = this.sessionCookie;
+      }
+
+      const response = await axios.post(this.serviceUrl, envelope, {
+        headers,
+        timeout: 60000,
+        httpsAgent: new https.Agent({ rejectUnauthorized: true }),
+      });
+
+      const account = this.parseAccountFromXml(response.data);
+      console.log(`[eTapestry] Name+Phone search result:`, account ? `Found: ${account.name}` : 'Not found');
+      return account;
+    } catch (error: any) {
+      console.error('[eTapestry API Error - searchAccountByNameAndPhone]', error.message || error);
       return null;
     }
   }
@@ -542,17 +576,20 @@ ${paramsXml}
     email?: string;
     firstName?: string;
     lastName?: string;
+    phone?: string;
   }): Promise<{
     account: EtapAccount | null;
-    matchType: 'account_ref' | 'email' | 'name' | 'none';
+    matchType: 'account_ref' | 'email' | 'name_email' | 'name_phone' | 'none';
     potentialDuplicates: EtapAccount[];
     confidence: number;
+    searchNote?: string;
   }> {
     const result = {
       account: null as EtapAccount | null,
-      matchType: 'none' as 'account_ref' | 'email' | 'name' | 'none',
+      matchType: 'none' as 'account_ref' | 'email' | 'name_email' | 'name_phone' | 'none',
       potentialDuplicates: [] as EtapAccount[],
       confidence: 0,
+      searchNote: undefined as string | undefined,
     };
 
     if (criteria.accountRef) {
@@ -591,15 +628,31 @@ ${paramsXml}
       }
     }
 
-    if (criteria.firstName && criteria.lastName) {
-      console.log('[eTapestry] Looking up by name:', criteria.firstName, criteria.lastName);
-      const account = await this.searchAccountByName(criteria.firstName, criteria.lastName);
+    if (criteria.firstName && criteria.lastName && criteria.email) {
+      console.log('[eTapestry] Looking up by name+email:', criteria.firstName, criteria.lastName, criteria.email);
+      const account = await this.searchAccountByNameAndEmail(criteria.firstName, criteria.lastName, criteria.email);
       if (account) {
         result.account = account;
-        result.matchType = 'name';
-        result.confidence = 75;
+        result.matchType = 'name_email';
+        result.confidence = 90;
         return result;
       }
+    }
+
+    if (criteria.firstName && criteria.lastName && criteria.phone) {
+      console.log('[eTapestry] Looking up by name+phone:', criteria.firstName, criteria.lastName, criteria.phone);
+      const account = await this.searchAccountByNameAndPhone(criteria.firstName, criteria.lastName, criteria.phone);
+      if (account) {
+        result.account = account;
+        result.matchType = 'name_phone';
+        result.confidence = 85;
+        return result;
+      }
+    }
+
+    if (criteria.firstName && criteria.lastName && !criteria.email && !criteria.phone) {
+      result.searchNote = 'Name-only search not supported by eTapestry API. Requires name + (email OR phone OR address).';
+      console.log('[eTapestry]', result.searchNote);
     }
 
     return result;

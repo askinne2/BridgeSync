@@ -291,6 +291,7 @@ export function registerRoutes(app: Express) {
         account: result.account,
         potentialDuplicates: result.potentialDuplicates,
         searchCriteria: sanitizedCriteria,
+        searchNote: result.searchNote,
       });
     } catch (error: any) {
       console.error('[API] Error in eTapestry lookup:', error);
