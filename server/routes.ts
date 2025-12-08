@@ -198,58 +198,32 @@ export function registerRoutes(app: Express) {
         console.log('[API] Sample transaction fields:', Object.keys(transactions[0]));
       }
       
-      const sanitizedTransactions = transactions.map((txn: any) => {
-        const rawTxn = txn as any;
-        
-        const firstName = rawTxn.first_name || rawTxn.contact?.first_name || '';
-        const lastName = rawTxn.last_name || rawTxn.contact?.last_name || '';
-        const email = rawTxn.email || rawTxn.contact?.email || '';
-        const phone = rawTxn.phone || rawTxn.contact?.phone || '';
-        
-        let address = '';
-        let city = '';
-        let state = '';
-        let postalCode = '';
-        
-        if (typeof rawTxn.address === 'object' && rawTxn.address) {
-          address = rawTxn.address.line1 || rawTxn.address.address || '';
-          city = rawTxn.address.city || '';
-          state = rawTxn.address.state || '';
-          postalCode = rawTxn.address.postal_code || rawTxn.address.zip || '';
-        } else if (typeof rawTxn.address === 'string') {
-          address = rawTxn.address;
-        } else if (rawTxn.contact?.address) {
-          if (typeof rawTxn.contact.address === 'object') {
-            address = rawTxn.contact.address.line1 || '';
-            city = rawTxn.contact.address.city || '';
-            state = rawTxn.contact.address.state || '';
-            postalCode = rawTxn.contact.address.postal_code || '';
-          } else {
-            address = rawTxn.contact.address;
-          }
-        }
+      const { normalizeGivebutterTransaction, getFullName } = await import('./utils/givebutterNormalizer');
+      
+      const sanitizedTransactions = transactions.map((rawTxn: any) => {
+        const txn = normalizeGivebutterTransaction(rawTxn);
         
         const contact = sanitizeContact({
-          first_name: firstName,
-          last_name: lastName,
-          email: email,
-          phone: phone,
-          address: { line1: address, city, state, postal_code: postalCode },
+          first_name: txn.contact.first_name,
+          last_name: txn.contact.last_name,
+          email: txn.contact.email,
+          phone: txn.contact.phone,
+          address: txn.contact.address ? {
+            line1: txn.contact.address.line1,
+            city: txn.contact.address.city,
+            state: txn.contact.address.state,
+            postal_code: txn.contact.address.postal_code,
+          } : undefined,
         });
         
-        const campaignName = rawTxn.campaign?.name || rawTxn.campaign_code || rawTxn.giving_space || 'N/A';
-        const campaignId = rawTxn.campaign?.id || rawTxn.campaign_id || '';
-        
-        const isRecurring = rawTxn.recurring || rawTxn.plan_id ? true : false;
-        
         return {
-          id: rawTxn.id || rawTxn.number,
-          createdAt: rawTxn.created_at || rawTxn.transacted_at,
-          amount: parseFloat(rawTxn.amount || rawTxn.donated || '0'),
-          recurring: isRecurring,
-          paymentMethod: rawTxn.payment_method || rawTxn.method || 'Unknown',
-          campaign: campaignName,
-          campaignId: campaignId,
+          id: txn.id,
+          createdAt: txn.created_at,
+          amount: parseFloat(txn.amount || '0'),
+          recurring: txn.recurring,
+          paymentMethod: txn.payment_method,
+          campaign: txn.campaign?.name || 'N/A',
+          campaignId: txn.campaign?.id || '',
           contact: {
             firstName: contact.firstName,
             lastName: contact.lastName,

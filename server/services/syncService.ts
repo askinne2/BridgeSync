@@ -1,9 +1,9 @@
-import type { GivebutterTransaction } from '../api/givebutter';
 import { ETapestryAPI } from '../api/etapestry';
 import { CacheService } from './cacheService';
 import { TransformService } from './transformService';
 import { storage } from '../storage';
 import type { InsertSyncLog } from '@shared/schema';
+import { normalizeGivebutterTransaction, getFullName, type NormalizedGivebutterTransaction } from '../utils/givebutterNormalizer';
 
 export class SyncService {
   private etapAPI: ETapestryAPI;
@@ -16,8 +16,10 @@ export class SyncService {
 
   /**
    * Sync a single Givebutter transaction to eTapestry
+   * Accepts raw transaction data from webhook or API and normalizes it
    */
-  async syncTransaction(transaction: GivebutterTransaction): Promise<void> {
+  async syncTransaction(rawTransaction: any): Promise<void> {
+    const transaction = normalizeGivebutterTransaction(rawTransaction);
     console.log(`[SyncService] Starting sync for transaction: ${transaction.id}`);
 
     try {
@@ -28,15 +30,18 @@ export class SyncService {
         return;
       }
 
+      const donorName = getFullName(transaction);
+      const donorEmail = transaction.contact.email;
+
       // Create pending log entry
       const logEntry: InsertSyncLog = {
         givebutterTxnId: transaction.id,
-        donorEmail: transaction.contact?.email || null,
-        donorName: `${transaction.contact?.first_name || ''} ${transaction.contact?.last_name || ''}`.trim() || null,
+        donorEmail: donorEmail || null,
+        donorName: donorName || null,
         amount: transaction.amount || null,
         status: 'pending',
         errorMessage: null,
-        metadata: transaction as any,
+        metadata: transaction.raw as any,
         etapAccountRef: null,
         etapGiftId: null,
       };
@@ -45,25 +50,19 @@ export class SyncService {
 
       // Step 1: Search for existing account by email
       let accountRef: string | undefined;
-      const donorEmail = transaction.contact?.email;
 
       if (donorEmail) {
-        const existingAccounts = await this.etapAPI.searchAccountByEmail(donorEmail);
+        const existingAccount = await this.etapAPI.searchAccountByEmail(donorEmail);
         
-        if (existingAccounts.length > 0) {
-          accountRef = existingAccounts[0].ref;
+        if (existingAccount) {
+          accountRef = existingAccount.ref;
           console.log(`[SyncService] Found existing account: ${accountRef}`);
-          
-          // Mark as potential duplicate for manual review
-          if (existingAccounts.length > 1) {
-            console.warn(`[SyncService] Multiple accounts found for ${donorEmail}. Using first.`);
-          }
         }
       }
 
       // Step 2: Create new account if not found
       if (!accountRef) {
-        console.log(`[SyncService] Creating new account for ${donorEmail}`);
+        console.log(`[SyncService] Creating new account for ${donorEmail || donorName}`);
         const accountData = TransformService.transformToEtapAccount(
           transaction,
           this.cacheService.getUDFMap()
@@ -95,27 +94,29 @@ export class SyncService {
         givebutterTxnId: transaction.id,
         etapAccountRef: accountRef,
         etapGiftId: gift.id?.toString() || null,
-        donorEmail: transaction.contact?.email || null,
-        donorName: `${transaction.contact?.first_name || ''} ${transaction.contact?.last_name || ''}`.trim() || null,
+        donorEmail: donorEmail || null,
+        donorName: donorName || null,
         amount: transaction.amount || null,
         status: 'success',
         errorMessage: null,
-        metadata: transaction as any,
+        metadata: transaction.raw as any,
       });
 
       console.log(`[SyncService] ✅ Successfully synced transaction ${transaction.id}`);
     } catch (error: any) {
       console.error(`[SyncService] ❌ Error syncing transaction ${transaction.id}:`, error);
 
+      const donorName = getFullName(transaction);
+
       // Log the error
       await storage.createSyncLog({
         givebutterTxnId: transaction.id,
-        donorEmail: transaction.contact?.email || null,
-        donorName: `${transaction.contact?.first_name || ''} ${transaction.contact?.last_name || ''}`.trim() || null,
+        donorEmail: transaction.contact.email || null,
+        donorName: donorName || null,
         amount: transaction.amount || null,
         status: 'error',
         errorMessage: error.message || 'Unknown error',
-        metadata: transaction as any,
+        metadata: transaction.raw as any,
         etapAccountRef: null,
         etapGiftId: null,
       });
@@ -125,32 +126,33 @@ export class SyncService {
   }
 
   /**
-   * Sync multiple transactions
+   * Sync multiple transactions (accepts raw transaction data)
    */
-  async syncTransactions(transactions: GivebutterTransaction[]): Promise<{
+  async syncTransactions(rawTransactions: any[]): Promise<{
     success: number;
     failed: number;
     skipped: number;
   }> {
-    console.log(`[SyncService] Syncing ${transactions.length} transactions...`);
+    console.log(`[SyncService] Syncing ${rawTransactions.length} transactions...`);
 
     let success = 0;
     let failed = 0;
     let skipped = 0;
 
-    for (const transaction of transactions) {
+    for (const rawTxn of rawTransactions) {
       try {
-        const existing = await storage.getSyncLogByTxnId(transaction.id);
+        const txnId = rawTxn.id || rawTxn.number;
+        const existing = await storage.getSyncLogByTxnId(txnId);
         if (existing) {
           skipped++;
           continue;
         }
 
-        await this.syncTransaction(transaction);
+        await this.syncTransaction(rawTxn);
         success++;
       } catch (error) {
         failed++;
-        console.error(`[SyncService] Failed to sync transaction ${transaction.id}`);
+        console.error(`[SyncService] Failed to sync transaction ${rawTxn.id || rawTxn.number}`);
       }
     }
 

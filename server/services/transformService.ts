@@ -1,5 +1,5 @@
-import type { GivebutterTransaction } from '../api/givebutter';
 import type { EtapAccount, EtapGift } from '../api/etapestry';
+import type { NormalizedGivebutterTransaction } from '../utils/givebutterNormalizer';
 
 export class TransformService {
   /**
@@ -18,45 +18,29 @@ export class TransformService {
   }
 
   /**
-   * Transform Givebutter address to eTapestry format
-   */
-  static transformAddress(givebutterAddress?: any): { address?: string; city?: string; state?: string; postalCode?: string; country?: string } | undefined {
-    if (!givebutterAddress) return undefined;
-    
-    return {
-      address: givebutterAddress.line1,
-      city: givebutterAddress.city,
-      state: givebutterAddress.state,
-      postalCode: givebutterAddress.postal_code,
-      country: givebutterAddress.country || 'US',
-    };
-  }
-
-  /**
    * Transform Givebutter transaction to eTapestry Account
+   * Uses normalized transaction data
    */
   static transformToEtapAccount(
-    transaction: GivebutterTransaction,
+    transaction: NormalizedGivebutterTransaction,
     udfMap: Record<string, string>
   ): EtapAccount {
     const contact = transaction.contact;
-    const firstName = contact?.first_name || 'Unknown';
-    const lastName = contact?.last_name || 'Donor';
-
-    const addressData = this.transformAddress(contact?.address);
+    const firstName = contact.first_name || 'Unknown';
+    const lastName = contact.last_name || 'Donor';
 
     const account: EtapAccount = {
       accountType: 1,
       firstName: firstName,
       lastName: lastName,
       sortName: `${lastName}, ${firstName}`,
-      email: contact?.email,
-      phones: this.transformPhones(contact?.phone),
-      address: addressData?.address,
-      city: addressData?.city,
-      state: addressData?.state,
-      postalCode: addressData?.postalCode,
-      country: addressData?.country,
+      email: contact.email || undefined,
+      phones: this.transformPhones(contact.phone),
+      address: contact.address?.line1,
+      city: contact.address?.city,
+      state: contact.address?.state,
+      postalCode: contact.address?.postal_code,
+      country: contact.address?.country || 'US',
       personaType: 'Personal',
       accountDefinedValues: [],
     };
@@ -76,9 +60,10 @@ export class TransformService {
 
   /**
    * Transform Givebutter transaction to eTapestry Gift
+   * Uses normalized transaction data
    */
   static transformToEtapGift(
-    transaction: GivebutterTransaction,
+    transaction: NormalizedGivebutterTransaction,
     accountRef: string,
     fundsMap: Record<string, string>,
     campaignsMap: Record<string, string>,
