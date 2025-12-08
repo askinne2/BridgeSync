@@ -145,8 +145,8 @@ ${paramsXml}
 
   private async sendSoapRequest(method: string, params: Record<string, any> = {}): Promise<any> {
     const envelope = this.buildSoapEnvelope(method, params);
-    // Debug logging disabled - uncomment for debugging SOAP requests
-    // console.log('[eTapestry] SOAP Request:', envelope.substring(0, 600));
+    // Debug logging for SOAP requests
+    console.log('[eTapestry] SOAP Request:', envelope);
     
     const headers: Record<string, string> = {
       'Content-Type': 'text/xml; charset=utf-8',
@@ -381,11 +381,15 @@ ${paramsXml}
       await this.ensureSession();
       console.log('[eTapestry] Searching by email using getDuplicateAccount:', email);
 
-      const response = await this.sendSoapRequest('getDuplicateAccount', {
+      const params = {
         DuplicateAccountSearch_1: {
           email: email,
+          allowEmailOnlyMatch: true,
         },
-      });
+      };
+      console.log('[eTapestry] Email search params:', JSON.stringify(params, null, 2));
+      
+      const response = await this.sendSoapRequest('getDuplicateAccount', params);
 
       console.log('[eTapestry] getDuplicateAccount (email) raw response (first 500 chars):', response.substring(0, 500));
       const account = this.parseAccountFromXml(response);
@@ -441,11 +445,15 @@ ${paramsXml}
       const fullName = `${firstName} ${lastName}`.trim();
       console.log('[eTapestry] Searching by name using getDuplicateAccount:', fullName);
 
-      const response = await this.sendSoapRequest('getDuplicateAccount', {
+      const params = {
         DuplicateAccountSearch_1: {
           name: fullName,
+          allowNameOnlyMatch: true,
         },
-      });
+      };
+      console.log('[eTapestry] Name search params:', JSON.stringify(params, null, 2));
+      
+      const response = await this.sendSoapRequest('getDuplicateAccount', params);
 
       console.log('[eTapestry] getDuplicateAccount raw response (first 500 chars):', response.substring(0, 500));
       const account = this.parseAccountFromXml(response);
