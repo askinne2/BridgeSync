@@ -425,22 +425,22 @@ ${paramsXml}
   }): string {
     let fieldsXml = '';
     if (search.name !== undefined) {
-      fieldsXml += `<name xsi:type="xsd:string">${this.escapeXml(search.name)}</name>`;
+      fieldsXml += `        <name>${this.escapeXml(search.name)}</name>\n`;
     }
     if (search.address !== undefined) {
-      fieldsXml += `<address xsi:type="xsd:string">${this.escapeXml(search.address)}</address>`;
+      fieldsXml += `        <address>${this.escapeXml(search.address)}</address>\n`;
     }
     if (search.email !== undefined) {
-      fieldsXml += `<email xsi:type="xsd:string">${this.escapeXml(search.email)}</email>`;
+      fieldsXml += `        <email>${this.escapeXml(search.email)}</email>\n`;
     }
     if (search.phoneNumber !== undefined) {
-      fieldsXml += `<phoneNumber xsi:type="xsd:string">${this.escapeXml(search.phoneNumber)}</phoneNumber>`;
+      fieldsXml += `        <phoneNumber>${this.escapeXml(search.phoneNumber)}</phoneNumber>\n`;
     }
     if (search.accountRoleTypes !== undefined) {
-      fieldsXml += `<accountRoleTypes xsi:type="xsd:int">${search.accountRoleTypes}</accountRoleTypes>`;
+      fieldsXml += `        <accountRoleTypes>${search.accountRoleTypes}</accountRoleTypes>\n`;
     }
     if (search.allowEmailOnlyMatch !== undefined) {
-      fieldsXml += `<allowEmailOnlyMatch xsi:type="xsd:boolean">${search.allowEmailOnlyMatch}</allowEmailOnlyMatch>`;
+      fieldsXml += `        <allowEmailOnlyMatch>${search.allowEmailOnlyMatch}</allowEmailOnlyMatch>\n`;
     }
 
     return `<?xml version="1.0" encoding="UTF-8"?>
@@ -453,8 +453,7 @@ ${paramsXml}
   <soapenv:Body>
     <ser:getDuplicateAccount soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
       <DuplicateAccountSearch_1 xsi:type="ser:DuplicateAccountSearch">
-${fieldsXml}
-      </DuplicateAccountSearch_1>
+${fieldsXml}      </DuplicateAccountSearch_1>
     </ser:getDuplicateAccount>
   </soapenv:Body>
 </soapenv:Envelope>`;
