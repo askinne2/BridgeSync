@@ -452,8 +452,8 @@ ${paramsXml}
   <soapenv:Header/>
   <soapenv:Body>
     <ser:getDuplicateAccount soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
-      <DuplicateAccountSearch_1 xsi:type="ser:DuplicateAccountSearch">
-${fieldsXml}      </DuplicateAccountSearch_1>
+      <duplicateAccountSearch xsi:type="ser:DuplicateAccountSearch">
+${fieldsXml}      </duplicateAccountSearch>
     </ser:getDuplicateAccount>
   </soapenv:Body>
 </soapenv:Envelope>`;

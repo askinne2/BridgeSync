@@ -1,0 +1,189 @@
+[eTapestry API Error - searchAccountByEmail] Request failed with status code 500
+[eTapestry] Fault: caught exception while handling request: deserialization error: unexpected XML reader state. expected: END but found: START: allowEmailOnlyMatch
+12:04:51 PM [express] GET /api/etapestry/lookup 304 in 78ms :: {"found":false,"matchType":"none","con…
+12:04:55 PM [express] GET /api/etapestry/metadata 304 in 0ms :: {"funds":[{"ref":"Allied4Art","name":…
+12:05:00 PM [express] [Cron] Starting hourly sync job
+12:05:00 PM [express] [Cron] Found 20 transactions to sync
+[SyncService] Syncing 20 transactions...
+[SyncService] Starting sync for transaction: ZimmsxdKs99hx2pr
+[SyncService] Creating new account for undefined
+[eTapestry] Creating SOAP client...
+[eTapestry] SOAP client created successfully
+[API] eTapestry lookup with criteria: {
+  accountRef: undefined,
+  email: 'askinne2@gmail.com',
+  firstName: undefined,
+  lastName: undefined
+}
+[eTapestry] Looking up by email: askinne2@gmail.com
+[eTapestry] Searching by email using getDuplicateAccount: askinne2@gmail.com
+[eTapestry] Email search SOAP envelope: <?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope 
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
+  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
+  xmlns:ser="etapestryAPI/service">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <ser:getDuplicateAccount soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+      <DuplicateAccountSearch_1 xsi:type="ser:DuplicateAccountSearch">
+        <email>askinne2@gmail.com</email>
+        <allowEmailOnlyMatch>true</allowEmailOnlyMatch>
+      </DuplicateAccountSearch_1>
+    </ser:getDuplicateAccount>
+  </soapenv:Body>
+</soapenv:Envelope>
+[eTapestry API Error - searchAccountByEmail] Request failed with status code 500
+[eTapestry] Fault: caught exception while handling request: deserialization error: unexpected XML reader state. expected: END but found: START: allowEmailOnlyMatch
+12:05:01 PM [express] GET /api/etapestry/lookup 304 in 85ms :: {"found":false,"matchType":"none","con…
+[eTapestry API Error - createAccount] Invalid session
+[SyncService] ❌ Error syncing transaction ZimmsxdKs99hx2pr: Error: soap:Server: Invalid session
+    at finish (/home/runner/workspace/node_modules/soap/src/wsdl/index.ts:538:30)
+    at WSDL.xmlToObject (/home/runner/workspace/node_modules/soap/src/wsdl/index.ts:510:12)
+    at parseSync (/home/runner/workspace/node_modules/soap/src/client.ts:366:25)
+    at <anonymous> (/home/runner/workspace/node_modules/soap/src/client.ts:602:18)
+    at handleBody (/home/runner/workspace/node_modules/soap/src/http.ts:203:11)
+    at <anonymous> (/home/runner/workspace/node_modules/soap/src/http.ts:234:18)
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5) {
+  root: { Envelope: { Body: [Object] } },
+  response: {
+    status: 200,
+    statusText: 'OK',
+    headers: Object [AxiosHeaders] {
+      date: 'Mon, 08 Dec 2025 12:05:05 GMT',
+      'content-type': 'text/xml;charset=utf-8',
+      'transfer-encoding': 'chunked',
+      connection: 'keep-alive',
+      vary: 'Accept-Encoding',
+      'set-cookie': [Array],
+      host: 'bos.etapestry.com',
+      'x-forwarded-for': '35.196.67.93, 10.244.102.212',
+      'x-forwarded-proto': 'https',
+      'x-request-id': 'e59eb1f5f2a37d0f34824d69c05aa339',
+      'x-forwarded-host': 'sna.etapestry.com',
+      'x-forwarded-port': '443',
+      'x-original-uri': '/v3messaging/service',
+      'x-scheme': 'https',
+      'true-client-ip': '35.196.67.93',
+      'x-real-ip': '35.196.67.93',
+      'section-io-tls-cipher': 'TLS_AES_256_GCM_SHA384',
+      'section-io-tls-protocol': 'TLSv1.3',
+      'section-io-geo-latlon': '32.86080,-79.97460',
+      'section-io-geo-country-code': 'US',
+      'section-io-geo-country-name': 'United States',
+      'section-io-geo-city': 'North Charleston',
+      'section-io-geo-region-name': 'South Carolina',
+      'section-io-geo-region-code': 'SC',
+      'section-io-geo-postal-code': '29415',
+      'section-io-geo-dma-code': '519',
+      'section-io-geo-asn': '396982',
+      'section-io-geo-country': 'US',
+      'section-io-geo-region': 'South Carolina',
+      'section-io-id': 'e59eb1f5f2a37d0f34824d69c05aa339, e59eb1f5f2a37d0f34824d69c05aa339',
+      accept: 'text/html,application/xhtml+xml,application/xml,text/xml;q=0.9,*/*;q=0.8',
+      'user-agent': 'node-soap/1.6.1',
+      'accept-encoding': 'none',
+      'accept-charset': 'utf-8',
+      soapaction: '""',
+      'client-ip': '35.196.67.93',
+      'section-origin': 'bos_etapestry_com',
+      'x-varnish': '5094326, 5094325',
+      'x-sigsci-agentresponse': '200',
+      'x-sigsci-mac': 'XQu9oeXUYfu7gGXNo2nedIgtdLk=',
+      'front-end-https': 'On',
+      age: '0',
+      'section-io-cache': 'Miss'
+    },
+    config: {
+      transitional: [Object],
+      adapter: [Array],
+      transformRequest: [Array],
+      transformResponse: [Function: transformResponse],
+      timeout: 0,
+      xsrfCookieName: 'XSRF-TOKEN',
+      xsrfHeaderName: 'X-XSRF-TOKEN',
+      maxContentLength: -1,
+      maxBodyLength: -1,
+      env: [Object],
+      validateStatus: null,
+      headers: [Object [AxiosHeaders]],
+      url: 'https://sna.etapestry.com/v3messaging/service',
+      method: 'post',
+      data: '<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"  xmlns:tns="etapestryAPI/service" xmlns:ns2="http://java.sun.com/jax-rpc-ri/internal"><soap:Body><tns:addAccount><account><accountType>1</accountType><name>Donor, Unknown</name><firstName>Unknown</firstName><lastName>Donor</lastName><sortName>Donor, Unknown</sortName><personaType>Personal</personaType><country>US</country></account></tns:addAccount></soap:Body></soap:Envelope>',
+      allowAbsoluteUrls: true
+    },
+    request: ClientRequest {
+      _events: [Object: null prototype],
+      _eventsCount: 7,
+      _maxListeners: undefined,
+      outputData: [],
+      outputSize: 0,
+      writable: true,
+      destroyed: true,
+      _last: false,
+      chunkedEncoding: false,
+      shouldKeepAlive: true,
+      maxRequestsOnConnectionReached: false,
+      _defaultKeepAlive: true,
+      useChunkedEncodingByDefault: true,
+      sendDate: false,
+      _removedConnection: false,
+      _removedContLen: false,
+      _removedTE: false,
+      strictContentLength: false,
+      _contentLength: '541',
+      _hasBody: true,
+      _trailer: '',
+      finished: true,
+      _headerSent: true,
+      _closed: true,
+      socket: [TLSSocket],
+      _header: 'POST /v3messaging/service HTTP/1.1\r\n' +
+        'Accept: text/html,application/xhtml+xml,application/xml,text/xml;q=0.9,*/*;q=0.8\r\n' +
+        'Content-Type: text/xml; charset=utf-8\r\n' +
+        'User-Agent: node-soap/1.6.1\r\n' +
+        'Accept-Encoding: none\r\n' +
+        'Accept-Charset: utf-8\r\n' +
+        'Host: sna.etapestry.com\r\n' +
+        'Content-Length: 541\r\n' +
+        'SOAPAction: ""\r\n' +
+        'Connection: keep-alive\r\n' +
+        '\r\n',
+      _keepAliveTimeout: 0,
+      _onPendingData: [Function: nop],
+      agent: [Agent],
+      socketPath: undefined,
+      method: 'POST',
+      maxHeaderSize: undefined,
+      insecureHTTPParser: undefined,
+      joinDuplicateHeaders: undefined,
+      path: '/v3messaging/service',
+      _ended: true,
+      res: [IncomingMessage],
+      aborted: false,
+      timeoutCb: null,
+      upgradeOrConnect: false,
+      parser: null,
+      maxHeadersCount: null,
+      reusedSocket: true,
+      host: 'sna.etapestry.com',
+      protocol: 'https:',
+      _redirectable: [Writable],
+      [Symbol(shapeMode)]: false,
+      [Symbol(kCapture)]: false,
+      [Symbol(kBytesWritten)]: 0,
+      [Symbol(kNeedDrain)]: false,
+      [Symbol(corked)]: 0,
+      [Symbol(kOutHeaders)]: [Object: null prototype],
+      [Symbol(errored)]: null,
+      [Symbol(kHighWaterMark)]: 16384,
+      [Symbol(kRejectNonStandardBodyWrites)]: false,
+      [Symbol(kUniqueHeaders)]: null
+    },
+    data: '<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ns2="http://java.sun.com/jax-rpc-ri/internal" xmlns:tns="etapestryAPI/service" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><soap:Body><soap:Fault><faultcode>soap:Server</faultcode><faultstring>Invalid session</faultstring></soap:Fault></soap:Body></soap:Envelope>'
+  },
+  body: '<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ns2="http://java.sun.com/jax-rpc-ri/internal" xmlns:tns="etapestryAPI/service" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><soap:Body><soap:Fault><faultcode>soap:Server</faultcode><faultstring>Invalid session</faultstring></soap:Fault></soap:Body></soap:Envelope>'
+}
+[SyncService] Failed to sync transaction ZimmsxdKs99hx2pr
+[SyncService] Sync complete. Success: 0, Failed: 1, Skipped: 19
+12:05:05 PM [express] [Cron] Sync complete: {"success":0,"failed":1,"skipped":19}

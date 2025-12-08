@@ -88,27 +88,8 @@ app.use((req, res, next) => {
   // Register API routes
   registerRoutes(app);
 
-  // Setup scheduled sync job (every hour at :05)
-  log('[Server] Setting up scheduled sync job...');
-  cron.schedule('5 * * * *', async () => {
-    log('[Cron] Starting hourly sync job');
-    
-    try {
-      // Get transactions from last 2 hours
-      const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
-      const transactions = await givebutterAPI.getTransactions(twoHoursAgo, 100);
-
-      if (transactions.length > 0) {
-        log(`[Cron] Found ${transactions.length} transactions to sync`);
-        const result = await syncService.syncTransactions(transactions);
-        log(`[Cron] Sync complete: ${JSON.stringify(result)}`);
-      } else {
-        log('[Cron] No new transactions found');
-      }
-    } catch (error) {
-      console.error('[Cron] Error in scheduled sync:', error);
-    }
-  });
+  // Hourly sync job - DISABLED until account lookup is fixed
+  log('[Server] Hourly sync job is DISABLED (pending account lookup fixes)');
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
