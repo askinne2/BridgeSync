@@ -424,23 +424,23 @@ ${paramsXml}
     allowEmailOnlyMatch?: boolean;
   }): string {
     let fieldsXml = '';
-    if (search.name !== undefined) {
-      fieldsXml += `<name xsi:type="xsd:string">${this.escapeXml(search.name)}</name>`;
+    if (search.accountRoleTypes !== undefined) {
+      fieldsXml += `<accountRoleTypes xsi:type="xsd:int">${search.accountRoleTypes}</accountRoleTypes>`;
     }
     if (search.address !== undefined) {
       fieldsXml += `<address xsi:type="xsd:string">${this.escapeXml(search.address)}</address>`;
     }
+    if (search.allowEmailOnlyMatch !== undefined) {
+      fieldsXml += `<allowEmailOnlyMatch xsi:type="xsd:boolean">${search.allowEmailOnlyMatch}</allowEmailOnlyMatch>`;
+    }
     if (search.email !== undefined) {
       fieldsXml += `<email xsi:type="xsd:string">${this.escapeXml(search.email)}</email>`;
     }
+    if (search.name !== undefined) {
+      fieldsXml += `<name xsi:type="xsd:string">${this.escapeXml(search.name)}</name>`;
+    }
     if (search.phoneNumber !== undefined) {
       fieldsXml += `<phoneNumber xsi:type="xsd:string">${this.escapeXml(search.phoneNumber)}</phoneNumber>`;
-    }
-    if (search.accountRoleTypes !== undefined) {
-      fieldsXml += `<accountRoleTypes xsi:type="xsd:int">${search.accountRoleTypes}</accountRoleTypes>`;
-    }
-    if (search.allowEmailOnlyMatch !== undefined) {
-      fieldsXml += `<allowEmailOnlyMatch xsi:type="xsd:boolean">${search.allowEmailOnlyMatch}</allowEmailOnlyMatch>`;
     }
 
     return `<?xml version="1.0" encoding="UTF-8"?>
