@@ -314,6 +314,125 @@ ${paramsXml}
     }
   }
 
+  async getAccountByRef(ref: string): Promise<EtapAccount | null> {
+    try {
+      await this.ensureSession();
+      const client = await this.ensureClient();
+      
+      const result = await client.getAccountAsync({ ref });
+      const account = result[0];
+      
+      if (account) {
+        return {
+          ref: account.ref,
+          id: account.id,
+          accountType: account.accountType,
+          name: account.name,
+          firstName: account.firstName,
+          lastName: account.lastName,
+          sortName: account.sortName,
+          email: account.email,
+          address: account.address,
+          city: account.city,
+          state: account.state,
+          postalCode: account.postalCode,
+          country: account.country,
+          personaType: account.personaType,
+          phones: account.phones,
+          accountDefinedValues: account.accountDefinedValues,
+        };
+      }
+      return null;
+    } catch (error) {
+      console.error('[eTapestry API Error - getAccountByRef]', this.extractSoapError(error));
+      return null;
+    }
+  }
+
+  async searchAccountByName(firstName: string, lastName: string): Promise<EtapAccount[]> {
+    try {
+      await this.ensureSession();
+      const client = await this.ensureClient();
+
+      const result = await client.duplicateAccountSearchAsync({
+        searchCriteria: {
+          firstName: firstName,
+          lastName: lastName,
+        },
+      });
+
+      const accounts = result[0]?.account || result[0] || [];
+      return Array.isArray(accounts) ? accounts : accounts ? [accounts] : [];
+    } catch (error) {
+      console.error('[eTapestry API Error - searchAccountByName]', this.extractSoapError(error));
+      return [];
+    }
+  }
+
+  async smartAccountLookup(criteria: {
+    accountRef?: string;
+    email?: string;
+    firstName?: string;
+    lastName?: string;
+  }): Promise<{
+    account: EtapAccount | null;
+    matchType: 'account_ref' | 'email' | 'name' | 'none';
+    potentialDuplicates: EtapAccount[];
+    confidence: number;
+  }> {
+    const result = {
+      account: null as EtapAccount | null,
+      matchType: 'none' as 'account_ref' | 'email' | 'name' | 'none',
+      potentialDuplicates: [] as EtapAccount[],
+      confidence: 0,
+    };
+
+    if (criteria.accountRef) {
+      console.log('[eTapestry] Looking up by account ref:', criteria.accountRef);
+      const account = await this.getAccountByRef(criteria.accountRef);
+      if (account) {
+        result.account = account;
+        result.matchType = 'account_ref';
+        result.confidence = 100;
+        return result;
+      }
+    }
+
+    if (criteria.email) {
+      console.log('[eTapestry] Looking up by email:', criteria.email);
+      const accounts = await this.searchAccountByEmail(criteria.email);
+      if (accounts.length === 1) {
+        result.account = accounts[0];
+        result.matchType = 'email';
+        result.confidence = 95;
+        return result;
+      } else if (accounts.length > 1) {
+        result.potentialDuplicates = accounts;
+        result.matchType = 'email';
+        result.confidence = 80;
+        return result;
+      }
+    }
+
+    if (criteria.firstName && criteria.lastName) {
+      console.log('[eTapestry] Looking up by name:', criteria.firstName, criteria.lastName);
+      const accounts = await this.searchAccountByName(criteria.firstName, criteria.lastName);
+      if (accounts.length === 1) {
+        result.account = accounts[0];
+        result.matchType = 'name';
+        result.confidence = 75;
+        return result;
+      } else if (accounts.length > 1) {
+        result.potentialDuplicates = accounts;
+        result.matchType = 'name';
+        result.confidence = 60;
+        return result;
+      }
+    }
+
+    return result;
+  }
+
   async createAccount(accountData: EtapAccount): Promise<EtapAccount> {
     try {
       await this.ensureSession();

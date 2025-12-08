@@ -176,4 +176,21 @@ export class CacheService {
   getUDFMap(): Record<string, string> {
     return this.udfMap;
   }
+
+  /**
+   * Get full cache data for API response
+   */
+  getCache(): {
+    funds: Array<{ ref: string; name: string }>;
+    campaigns: Array<{ ref: string; name: string }>;
+    udfs: Array<{ ref: string; name: string; dataType: string }>;
+    lastUpdated: Date | null;
+  } {
+    return {
+      funds: Object.entries(this.fundsMap).map(([name, ref]) => ({ ref, name })),
+      campaigns: Object.entries(this.campaignsMap).map(([name, ref]) => ({ ref, name })),
+      udfs: Object.entries(this.udfMap).map(([name, ref]) => ({ ref, name, dataType: 'Text' })),
+      lastUpdated: this.lastCacheUpdate,
+    };
+  }
 }

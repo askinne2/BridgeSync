@@ -9,6 +9,8 @@ import Transactions from "@/pages/Transactions";
 import Logs from "@/pages/Logs";
 import Configuration from "@/pages/Configuration";
 import FieldMapping from "@/pages/FieldMapping";
+import GivebutterTest from "@/pages/GivebutterTest";
+import EtapestryTest from "@/pages/EtapestryTest";
 
 function Router() {
   return (
@@ -18,6 +20,8 @@ function Router() {
       <Route path="/logs" component={Logs} />
       <Route path="/config" component={Configuration} />
       <Route path="/mapping" component={FieldMapping} />
+      <Route path="/test/givebutter" component={GivebutterTest} />
+      <Route path="/test/etapestry" component={EtapestryTest} />
       <Route component={NotFound} />
     </Switch>
   );

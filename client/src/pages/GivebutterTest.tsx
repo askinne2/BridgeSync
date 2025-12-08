@@ -1,0 +1,234 @@
+import { useState } from "react";
+import { Layout } from "@/components/layout/Layout";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { useQuery } from "@tanstack/react-query";
+import { RefreshCw, User, Mail, Phone, MapPin, DollarSign, Calendar, CreditCard, Repeat } from "lucide-react";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+
+interface GivebutterTransaction {
+  id: string;
+  createdAt: string;
+  amount: number;
+  recurring: boolean;
+  paymentMethod: string;
+  campaign: string;
+  campaignId?: string;
+  contact: {
+    firstName: string;
+    lastName: string;
+    fullName: string;
+    email: string;
+    phone: string;
+    address: string;
+    city: string;
+    state: string;
+    postalCode: string;
+  } | null;
+  raw: any;
+}
+
+async function fetchTransactions(days: number, limit: number) {
+  const response = await fetch(`/api/givebutter/transactions?days=${days}&limit=${limit}`);
+  if (!response.ok) throw new Error('Failed to fetch transactions');
+  return response.json();
+}
+
+export default function GivebutterTest() {
+  const [days, setDays] = useState(7);
+  const [limit, setLimit] = useState(25);
+
+  const { data, isLoading, refetch, isRefetching } = useQuery({
+    queryKey: ['givebutter-transactions', days, limit],
+    queryFn: () => fetchTransactions(days, limit),
+    staleTime: 60000,
+  });
+
+  const transactions: GivebutterTransaction[] = data?.transactions || [];
+
+  return (
+    <Layout>
+      <div className="space-y-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl md:text-3xl font-bold tracking-tight" data-testid="page-title">Givebutter Test</h1>
+            <p className="text-sm md:text-base text-muted-foreground mt-1">Fetch and view transactions from Givebutter API</p>
+          </div>
+          <Button 
+            onClick={() => refetch()} 
+            disabled={isLoading || isRefetching}
+            className="gap-2"
+            size="sm"
+            data-testid="button-refresh"
+          >
+            <RefreshCw className={`w-4 h-4 ${isRefetching ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Filter Options</CardTitle>
+            <CardDescription>Configure date range and result limit</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="days">Days to fetch</Label>
+                <Input 
+                  id="days" 
+                  type="number" 
+                  value={days} 
+                  onChange={(e) => setDays(parseInt(e.target.value) || 7)}
+                  min={1}
+                  max={90}
+                  data-testid="input-days"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="limit">Max results</Label>
+                <Input 
+                  id="limit" 
+                  type="number" 
+                  value={limit} 
+                  onChange={(e) => setLimit(parseInt(e.target.value) || 25)}
+                  min={1}
+                  max={100}
+                  data-testid="input-limit"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Results</Label>
+                <div className="h-9 flex items-center">
+                  {isLoading ? (
+                    <span className="text-muted-foreground">Loading...</span>
+                  ) : (
+                    <Badge variant="secondary" data-testid="text-result-count">
+                      {data?.count || 0} transactions
+                    </Badge>
+                  )}
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Transactions</CardTitle>
+            <CardDescription>
+              {data?.dateRange ? (
+                <span>From {new Date(data.dateRange.from).toLocaleDateString()} to {new Date(data.dateRange.to).toLocaleDateString()}</span>
+              ) : 'Loading date range...'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <div className="text-center py-8 text-muted-foreground">Loading transactions...</div>
+            ) : transactions.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">No transactions found in the selected date range.</div>
+            ) : (
+              <Accordion type="single" collapsible className="w-full" data-testid="accordion-transactions">
+                {transactions.map((txn, index) => (
+                  <AccordionItem key={txn.id} value={txn.id} data-testid={`accordion-item-${txn.id}`}>
+                    <AccordionTrigger className="hover:no-underline">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 text-left w-full pr-4">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs text-muted-foreground">#{txn.id}</span>
+                          <Badge variant={txn.recurring ? "default" : "secondary"} className="text-xs">
+                            {txn.recurring ? <><Repeat className="w-3 h-3 mr-1" /> Recurring</> : 'One-time'}
+                          </Badge>
+                        </div>
+                        <div className="font-semibold text-green-600">${txn.amount.toFixed(2)}</div>
+                        <div className="text-sm truncate max-w-[200px]">{txn.contact?.fullName || 'Anonymous'}</div>
+                        <div className="text-xs text-muted-foreground ml-auto hidden sm:block">
+                          {new Date(txn.createdAt).toLocaleString()}
+                        </div>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-4 bg-muted/30 rounded-lg">
+                        <div className="space-y-4">
+                          <h4 className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Transaction Details</h4>
+                          <div className="space-y-2">
+                            <div className="flex items-center gap-2">
+                              <DollarSign className="w-4 h-4 text-green-600" />
+                              <span className="text-sm font-medium">Amount:</span>
+                              <span className="text-sm">${txn.amount.toFixed(2)}</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Calendar className="w-4 h-4 text-blue-600" />
+                              <span className="text-sm font-medium">Date:</span>
+                              <span className="text-sm">{new Date(txn.createdAt).toLocaleString()}</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <CreditCard className="w-4 h-4 text-purple-600" />
+                              <span className="text-sm font-medium">Payment:</span>
+                              <span className="text-sm">{txn.paymentMethod}</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-medium ml-6">Campaign:</span>
+                              <span className="text-sm">{txn.campaign}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {txn.contact && (
+                          <div className="space-y-4">
+                            <h4 className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Contact (Sanitized)</h4>
+                            <div className="space-y-2">
+                              <div className="flex items-center gap-2">
+                                <User className="w-4 h-4 text-blue-600" />
+                                <span className="text-sm font-medium">Name:</span>
+                                <span className="text-sm">{txn.contact.fullName}</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <Mail className="w-4 h-4 text-red-600" />
+                                <span className="text-sm font-medium">Email:</span>
+                                <span className="text-sm font-mono">{txn.contact.email || 'N/A'}</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <Phone className="w-4 h-4 text-green-600" />
+                                <span className="text-sm font-medium">Phone:</span>
+                                <span className="text-sm font-mono">{txn.contact.phone || 'N/A'}</span>
+                              </div>
+                              <div className="flex items-start gap-2">
+                                <MapPin className="w-4 h-4 text-orange-600 mt-0.5" />
+                                <span className="text-sm font-medium">Address:</span>
+                                <span className="text-sm">
+                                  {[txn.contact.address, txn.contact.city, txn.contact.state, txn.contact.postalCode]
+                                    .filter(Boolean)
+                                    .join(', ') || 'N/A'}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                ))}
+              </Accordion>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </Layout>
+  );
+}

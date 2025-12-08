@@ -4,6 +4,7 @@ import { GivebutterAPI } from './api/givebutter';
 import { CacheService } from './services/cacheService';
 import { SyncService } from './services/syncService';
 import { storage } from './storage';
+import { sanitizeContact, sanitizeEmail, sanitizeName } from './utils/sanitize';
 
 // Singleton instances (initialized in server setup)
 let etapAPI: ETapestryAPI;
@@ -177,6 +178,153 @@ export function registerRoutes(app: Express) {
     } catch (error: any) {
       console.error('[API] Error refreshing cache:', error);
       res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // ============= TEST PAGES API ENDPOINTS =============
+
+  // Get Givebutter transactions for test page
+  app.get("/api/givebutter/transactions", async (req, res) => {
+    try {
+      const days = parseInt(req.query.days as string) || 7;
+      const limit = parseInt(req.query.limit as string) || 50;
+      
+      const sinceDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+      const transactions = await givebutterAPI.getTransactions(sinceDate, limit);
+      
+      const sanitizedTransactions = transactions.map(txn => {
+        const contact = txn.contact ? sanitizeContact({
+          first_name: txn.contact.first_name,
+          last_name: txn.contact.last_name,
+          email: txn.contact.email,
+          phone: txn.contact.phone,
+          address: txn.contact.address,
+        }) : null;
+        
+        return {
+          id: txn.id,
+          createdAt: txn.created_at,
+          amount: parseFloat(txn.amount || '0'),
+          recurring: txn.recurring || false,
+          paymentMethod: txn.payment_method || 'Unknown',
+          campaign: txn.campaign?.name || 'N/A',
+          campaignId: txn.campaign?.id,
+          contact: contact ? {
+            firstName: contact.firstName,
+            lastName: contact.lastName,
+            fullName: contact.fullName,
+            email: contact.email,
+            phone: contact.phone,
+            address: contact.address,
+            city: contact.city,
+            state: contact.state,
+            postalCode: contact.postalCode,
+          } : null,
+          raw: txn,
+        };
+      });
+      
+      res.json({
+        count: sanitizedTransactions.length,
+        dateRange: {
+          from: sinceDate.toISOString(),
+          to: new Date().toISOString(),
+        },
+        transactions: sanitizedTransactions,
+      });
+    } catch (error: any) {
+      console.error('[API] Error fetching Givebutter transactions:', error);
+      res.status(500).json({ error: error.message || 'Internal server error' });
+    }
+  });
+
+  // Smart eTapestry account lookup for test page
+  app.get("/api/etapestry/lookup", async (req, res) => {
+    try {
+      const { accountRef, email, firstName, lastName, fullName } = req.query as {
+        accountRef?: string;
+        email?: string;
+        firstName?: string;
+        lastName?: string;
+        fullName?: string;
+      };
+      
+      // Parse full name if provided
+      let parsedFirstName = firstName;
+      let parsedLastName = lastName;
+      
+      if (fullName && !firstName && !lastName) {
+        const nameParts = fullName.trim().split(/\s+/);
+        if (nameParts.length >= 2) {
+          parsedFirstName = nameParts[0];
+          parsedLastName = nameParts.slice(1).join(' ');
+        } else if (nameParts.length === 1) {
+          parsedLastName = nameParts[0];
+        }
+      }
+      
+      // Sanitize inputs
+      const sanitizedCriteria = {
+        accountRef: accountRef?.trim(),
+        email: email ? sanitizeEmail(email) : undefined,
+        firstName: parsedFirstName ? sanitizeName(parsedFirstName) : undefined,
+        lastName: parsedLastName ? sanitizeName(parsedLastName) : undefined,
+      };
+      
+      console.log('[API] eTapestry lookup with criteria:', sanitizedCriteria);
+      
+      const result = await etapAPI.smartAccountLookup(sanitizedCriteria);
+      
+      res.json({
+        found: result.account !== null,
+        matchType: result.matchType,
+        confidence: result.confidence,
+        account: result.account,
+        potentialDuplicates: result.potentialDuplicates,
+        searchCriteria: sanitizedCriteria,
+      });
+    } catch (error: any) {
+      console.error('[API] Error in eTapestry lookup:', error);
+      res.status(500).json({ error: error.message || 'Internal server error' });
+    }
+  });
+
+  // Get eTapestry account by ref
+  app.get("/api/etapestry/account/:ref", async (req, res) => {
+    try {
+      const { ref } = req.params;
+      
+      if (!ref) {
+        return res.status(400).json({ error: 'Account ref is required' });
+      }
+      
+      const account = await etapAPI.getAccountByRef(ref);
+      
+      if (!account) {
+        return res.status(404).json({ error: 'Account not found' });
+      }
+      
+      res.json(account);
+    } catch (error: any) {
+      console.error('[API] Error fetching eTapestry account:', error);
+      res.status(500).json({ error: error.message || 'Internal server error' });
+    }
+  });
+
+  // Get cached eTapestry metadata (funds, campaigns, UDFs)
+  app.get("/api/etapestry/metadata", async (req, res) => {
+    try {
+      const cache = cacheService.getCache();
+      
+      res.json({
+        funds: cache.funds.map(f => ({ ref: f.ref, name: f.name })),
+        campaigns: cache.campaigns.map(c => ({ ref: c.ref, name: c.name })),
+        udfs: cache.udfs.map(u => ({ ref: u.ref, name: u.name, dataType: u.dataType })),
+        lastUpdated: cache.lastUpdated,
+      });
+    } catch (error: any) {
+      console.error('[API] Error fetching eTapestry metadata:', error);
+      res.status(500).json({ error: error.message || 'Internal server error' });
     }
   });
 }
