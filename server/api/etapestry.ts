@@ -381,47 +381,20 @@ ${paramsXml}
       await this.ensureSession();
       console.log('[eTapestry] Searching by email using getDuplicateAccount:', email);
 
-      const envelope = `<?xml version="1.0" encoding="UTF-8"?>
-<soapenv:Envelope 
-  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
-  xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
-  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
-  xmlns:ser="etapestryAPI/service">
-  <soapenv:Header/>
-  <soapenv:Body>
-    <ser:getDuplicateAccount soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
-      <DuplicateAccountSearch_1 xsi:type="ser:DuplicateAccountSearch">
-        <email xsi:type="xsd:string">${this.escapeXml(email)}</email>
-        <accountRoleTypes xsi:type="xsd:int">1</accountRoleTypes>
-        <allowEmailOnlyMatch xsi:type="xsd:boolean">true</allowEmailOnlyMatch>
-      </DuplicateAccountSearch_1>
-    </ser:getDuplicateAccount>
-  </soapenv:Body>
-</soapenv:Envelope>`;
-
-      const headers: Record<string, string> = {
-        'Content-Type': 'text/xml; charset=utf-8',
-        'SOAPAction': 'getDuplicateAccount',
-      };
-      if (this.sessionCookie) {
-        headers['Cookie'] = this.sessionCookie;
-      }
-
-      const response = await axios.post(this.serviceUrl, envelope, {
-        headers,
-        timeout: 60000,
-        httpsAgent: new https.Agent({ rejectUnauthorized: true }),
+      const response = await this.sendSoapRequest('getDuplicateAccount', {
+        DuplicateAccountSearch_1: {
+          email: email,
+          accountRoleTypes: 1,
+          allowEmailOnlyMatch: true,
+        },
       });
 
-      console.log('[eTapestry] getDuplicateAccount (email) raw response (first 500 chars):', response.data.substring(0, 500));
-      const account = this.parseAccountFromXml(response.data);
+      console.log('[eTapestry] getDuplicateAccount (email) raw response (first 500 chars):', response.substring(0, 500));
+      const account = this.parseAccountFromXml(response);
       console.log(`[eTapestry] Email search result:`, account ? `Found: ${account.name}` : 'Not found');
       return account;
     } catch (error: any) {
       console.error('[eTapestry API Error - searchAccountByEmail]', error.message || error);
-      if (error.response?.data) {
-        console.error('[eTapestry] Response data:', error.response.data.substring(0, 500));
-      }
       return null;
     }
   }
@@ -431,43 +404,16 @@ ${paramsXml}
       await this.ensureSession();
       console.log('[eTapestry] Getting account by ID:', id);
 
-      const envelope = `<?xml version="1.0" encoding="UTF-8"?>
-<soapenv:Envelope 
-  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
-  xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
-  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
-  xmlns:ser="etapestryAPI/service">
-  <soapenv:Header/>
-  <soapenv:Body>
-    <ser:getAccountById soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
-      <Int_1 xsi:type="xsd:int">${id}</Int_1>
-    </ser:getAccountById>
-  </soapenv:Body>
-</soapenv:Envelope>`;
-
-      const headers: Record<string, string> = {
-        'Content-Type': 'text/xml; charset=utf-8',
-        'SOAPAction': 'getAccountById',
-      };
-      if (this.sessionCookie) {
-        headers['Cookie'] = this.sessionCookie;
-      }
-
-      const response = await axios.post(this.serviceUrl, envelope, {
-        headers,
-        timeout: 60000,
-        httpsAgent: new https.Agent({ rejectUnauthorized: true }),
+      const response = await this.sendSoapRequest('getAccountById', {
+        int_1: id,
       });
 
-      console.log('[eTapestry] getAccountById raw response (first 500 chars):', response.data.substring(0, 500));
-      const account = this.parseAccountFromXml(response.data);
+      console.log('[eTapestry] getAccountById raw response (first 500 chars):', response.substring(0, 500));
+      const account = this.parseAccountFromXml(response);
       console.log(`[eTapestry] getAccountById result:`, account ? `Found: ${account.name}` : 'Not found');
       return account;
     } catch (error: any) {
       console.error('[eTapestry API Error - getAccountById]', error.message || error);
-      if (error.response?.data) {
-        console.error('[eTapestry] Response data:', error.response.data.substring(0, 500));
-      }
       return null;
     }
   }
@@ -477,35 +423,12 @@ ${paramsXml}
       await this.ensureSession();
       console.log('[eTapestry] Getting account by ref:', ref);
 
-      const envelope = `<?xml version="1.0" encoding="UTF-8"?>
-<soapenv:Envelope 
-  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
-  xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
-  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
-  xmlns:ser="etapestryAPI/service">
-  <soapenv:Header/>
-  <soapenv:Body>
-    <ser:getAccount soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
-      <String_1 xsi:type="xsd:string">${this.escapeXml(ref)}</String_1>
-    </ser:getAccount>
-  </soapenv:Body>
-</soapenv:Envelope>`;
-
-      const headers: Record<string, string> = {
-        'Content-Type': 'text/xml; charset=utf-8',
-        'SOAPAction': 'getAccount',
-      };
-      if (this.sessionCookie) {
-        headers['Cookie'] = this.sessionCookie;
-      }
-
-      const response = await axios.post(this.serviceUrl, envelope, {
-        headers,
-        timeout: 60000,
-        httpsAgent: new https.Agent({ rejectUnauthorized: true }),
+      const response = await this.sendSoapRequest('getAccount', {
+        String_1: ref,
       });
 
-      const account = this.parseAccountFromXml(response.data);
+      console.log('[eTapestry] getAccount raw response (first 500 chars):', response.substring(0, 500));
+      const account = this.parseAccountFromXml(response);
       console.log(`[eTapestry] getAccountByRef result:`, account ? `Found: ${account.name}` : 'Not found');
       return account;
     } catch (error: any) {
@@ -520,47 +443,20 @@ ${paramsXml}
       const fullName = `${firstName} ${lastName}`.trim();
       console.log('[eTapestry] Searching by name using getDuplicateAccount:', fullName);
 
-      const envelope = `<?xml version="1.0" encoding="UTF-8"?>
-<soapenv:Envelope 
-  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
-  xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
-  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
-  xmlns:ser="etapestryAPI/service">
-  <soapenv:Header/>
-  <soapenv:Body>
-    <ser:getDuplicateAccount soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
-      <DuplicateAccountSearch_1 xsi:type="ser:DuplicateAccountSearch">
-        <name xsi:type="xsd:string">${this.escapeXml(fullName)}</name>
-        <accountRoleTypes xsi:type="xsd:int">1</accountRoleTypes>
-        <allowEmailOnlyMatch xsi:type="xsd:boolean">false</allowEmailOnlyMatch>
-      </DuplicateAccountSearch_1>
-    </ser:getDuplicateAccount>
-  </soapenv:Body>
-</soapenv:Envelope>`;
-
-      const headers: Record<string, string> = {
-        'Content-Type': 'text/xml; charset=utf-8',
-        'SOAPAction': 'getDuplicateAccount',
-      };
-      if (this.sessionCookie) {
-        headers['Cookie'] = this.sessionCookie;
-      }
-
-      const response = await axios.post(this.serviceUrl, envelope, {
-        headers,
-        timeout: 60000,
-        httpsAgent: new https.Agent({ rejectUnauthorized: true }),
+      const response = await this.sendSoapRequest('getDuplicateAccount', {
+        DuplicateAccountSearch_1: {
+          name: fullName,
+          accountRoleTypes: 1,
+          allowEmailOnlyMatch: false,
+        },
       });
 
-      console.log('[eTapestry] getDuplicateAccount raw response (first 500 chars):', response.data.substring(0, 500));
-      const account = this.parseAccountFromXml(response.data);
+      console.log('[eTapestry] getDuplicateAccount raw response (first 500 chars):', response.substring(0, 500));
+      const account = this.parseAccountFromXml(response);
       console.log(`[eTapestry] Name search result:`, account ? `Found: ${account.name}` : 'Not found');
       return account;
     } catch (error: any) {
       console.error('[eTapestry API Error - searchAccountByName]', error.message || error);
-      if (error.response?.data) {
-        console.error('[eTapestry] Response data:', error.response.data.substring(0, 500));
-      }
       return null;
     }
   }
