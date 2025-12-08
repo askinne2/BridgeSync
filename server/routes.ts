@@ -189,8 +189,17 @@ export function registerRoutes(app: Express) {
       const days = parseInt(req.query.days as string) || 7;
       const limit = parseInt(req.query.limit as string) || 50;
       
+      console.log(`[API] Fetching Givebutter transactions - days: ${days}, limit: ${limit}`);
       const sinceDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
       const transactions = await givebutterAPI.getTransactions(sinceDate, limit);
+      
+      console.log(`[API] Received ${transactions.length} transactions from Givebutter`);
+      if (transactions.length > 0) {
+        console.log('[API] Sample transaction fields:', Object.keys(transactions[0]));
+        if (transactions[0].contact) {
+          console.log('[API] Sample contact fields:', Object.keys(transactions[0].contact));
+        }
+      }
       
       const sanitizedTransactions = transactions.map(txn => {
         const contact = txn.contact ? sanitizeContact({

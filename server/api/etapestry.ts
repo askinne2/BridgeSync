@@ -295,56 +295,212 @@ ${paramsXml}
     return String(error);
   }
 
+  private parseAccountFromXml(xml: string, accountId?: string): EtapAccount | null {
+    let accountXml = xml;
+    
+    if (accountId) {
+      const idPattern = new RegExp(`<[^>]*Account[^>]*id="${accountId}"[^>]*>([\\s\\S]*?)<\\/[^>]*Account>`, 'i');
+      const match = xml.match(idPattern);
+      if (match) {
+        accountXml = match[0];
+      }
+    }
+    
+    const extractField = (fieldName: string): string => {
+      const pattern = new RegExp(`<(?:ns\\d+:)?${fieldName}[^>]*>([^<]*)</(?:ns\\d+:)?${fieldName}>`, 'i');
+      const match = accountXml.match(pattern);
+      return match ? match[1] : '';
+    };
+    
+    const extractInt = (fieldName: string): number | undefined => {
+      const val = extractField(fieldName);
+      return val ? parseInt(val, 10) : undefined;
+    };
+    
+    const ref = extractField('ref');
+    if (!ref) return null;
+    
+    return {
+      ref,
+      id: extractInt('id'),
+      accountType: extractInt('accountType'),
+      name: extractField('name'),
+      firstName: extractField('firstName'),
+      lastName: extractField('lastName'),
+      sortName: extractField('sortName'),
+      email: extractField('email'),
+      address: extractField('address'),
+      city: extractField('city'),
+      state: extractField('state'),
+      postalCode: extractField('postalCode'),
+      country: extractField('country'),
+      personaType: extractField('personaType'),
+    };
+  }
+
+  private parseAccountsFromDuplicateSearch(xml: string): EtapAccount[] {
+    const accounts: EtapAccount[] = [];
+    
+    const hrefMatches = Array.from(xml.matchAll(/<account[^>]*href="#([^"]+)"[^>]*\/>/gi));
+    const hrefIds: string[] = [];
+    for (const match of hrefMatches) {
+      hrefIds.push(match[1]);
+    }
+    
+    const accountBlocks = Array.from(xml.matchAll(/<ns\d*:?Account[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/ns\d*:?Account>/gi));
+    const accountById: Map<string, string> = new Map();
+    for (const match of accountBlocks) {
+      accountById.set(match[1], match[0]);
+    }
+    
+    for (const hrefId of hrefIds) {
+      const accountBlock = accountById.get(hrefId);
+      if (accountBlock) {
+        const account = this.parseAccountFromXml(accountBlock);
+        if (account) {
+          accounts.push(account);
+        }
+      }
+    }
+    
+    if (accounts.length === 0) {
+      const inlineAccounts = Array.from(xml.matchAll(/<account[^>]*>([\s\S]*?)<\/account>/gi));
+      for (const match of inlineAccounts) {
+        const account = this.parseAccountFromXml(match[0]);
+        if (account) {
+          accounts.push(account);
+        }
+      }
+    }
+    
+    return accounts;
+  }
+
   async searchAccountByEmail(email: string): Promise<EtapAccount[]> {
     try {
       await this.ensureSession();
-      const client = await this.ensureClient();
+      console.log('[eTapestry] Searching by email:', email);
 
-      const result = await client.duplicateAccountSearchAsync({
-        searchCriteria: {
-          email: email,
-        },
+      const envelope = `<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope 
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
+  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
+  xmlns:ser="etapestryAPI/service">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <ser:duplicateAccountSearch soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+      <DuplicateAccountSearchCriteria_1 xsi:type="ser:DuplicateAccountSearchCriteria">
+        <email xsi:type="xsd:string">${this.escapeXml(email)}</email>
+        <includeInactiveAccounts xsi:type="xsd:boolean">true</includeInactiveAccounts>
+      </DuplicateAccountSearchCriteria_1>
+    </ser:duplicateAccountSearch>
+  </soapenv:Body>
+</soapenv:Envelope>`;
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'text/xml; charset=utf-8',
+        'SOAPAction': 'duplicateAccountSearch',
+      };
+      if (this.sessionCookie) {
+        headers['Cookie'] = this.sessionCookie;
+      }
+
+      const response = await axios.post(this.serviceUrl, envelope, {
+        headers,
+        timeout: 60000,
+        httpsAgent: new https.Agent({ rejectUnauthorized: true }),
       });
 
-      const accounts = result[0]?.account || result[0] || [];
-      return Array.isArray(accounts) ? accounts : accounts ? [accounts] : [];
-    } catch (error) {
-      console.error('[eTapestry API Error - searchAccountByEmail]', this.extractSoapError(error));
+      const accounts = this.parseAccountsFromDuplicateSearch(response.data);
+      console.log(`[eTapestry] Email search found ${accounts.length} accounts`);
+      return accounts;
+    } catch (error: any) {
+      console.error('[eTapestry API Error - searchAccountByEmail]', error.message || error);
       return [];
+    }
+  }
+
+  async getAccountById(id: number): Promise<EtapAccount | null> {
+    try {
+      await this.ensureSession();
+      console.log('[eTapestry] Getting account by ID:', id);
+
+      const envelope = `<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope 
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
+  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
+  xmlns:ser="etapestryAPI/service">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <ser:getAccountById soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+      <long_1 xsi:type="xsd:long">${id}</long_1>
+    </ser:getAccountById>
+  </soapenv:Body>
+</soapenv:Envelope>`;
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'text/xml; charset=utf-8',
+        'SOAPAction': 'getAccountById',
+      };
+      if (this.sessionCookie) {
+        headers['Cookie'] = this.sessionCookie;
+      }
+
+      const response = await axios.post(this.serviceUrl, envelope, {
+        headers,
+        timeout: 60000,
+        httpsAgent: new https.Agent({ rejectUnauthorized: true }),
+      });
+
+      const account = this.parseAccountFromXml(response.data);
+      console.log(`[eTapestry] getAccountById result:`, account ? `Found: ${account.name}` : 'Not found');
+      return account;
+    } catch (error: any) {
+      console.error('[eTapestry API Error - getAccountById]', error.message || error);
+      return null;
     }
   }
 
   async getAccountByRef(ref: string): Promise<EtapAccount | null> {
     try {
       await this.ensureSession();
-      const client = await this.ensureClient();
-      
-      const result = await client.getAccountAsync({ ref });
-      const account = result[0];
-      
-      if (account) {
-        return {
-          ref: account.ref,
-          id: account.id,
-          accountType: account.accountType,
-          name: account.name,
-          firstName: account.firstName,
-          lastName: account.lastName,
-          sortName: account.sortName,
-          email: account.email,
-          address: account.address,
-          city: account.city,
-          state: account.state,
-          postalCode: account.postalCode,
-          country: account.country,
-          personaType: account.personaType,
-          phones: account.phones,
-          accountDefinedValues: account.accountDefinedValues,
-        };
+      console.log('[eTapestry] Getting account by ref:', ref);
+
+      const envelope = `<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope 
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
+  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
+  xmlns:ser="etapestryAPI/service">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <ser:getAccount soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+      <String_1 xsi:type="xsd:string">${this.escapeXml(ref)}</String_1>
+    </ser:getAccount>
+  </soapenv:Body>
+</soapenv:Envelope>`;
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'text/xml; charset=utf-8',
+        'SOAPAction': 'getAccount',
+      };
+      if (this.sessionCookie) {
+        headers['Cookie'] = this.sessionCookie;
       }
-      return null;
-    } catch (error) {
-      console.error('[eTapestry API Error - getAccountByRef]', this.extractSoapError(error));
+
+      const response = await axios.post(this.serviceUrl, envelope, {
+        headers,
+        timeout: 60000,
+        httpsAgent: new https.Agent({ rejectUnauthorized: true }),
+      });
+
+      const account = this.parseAccountFromXml(response.data);
+      console.log(`[eTapestry] getAccountByRef result:`, account ? `Found: ${account.name}` : 'Not found');
+      return account;
+    } catch (error: any) {
+      console.error('[eTapestry API Error - getAccountByRef]', error.message || error);
       return null;
     }
   }
@@ -352,19 +508,45 @@ ${paramsXml}
   async searchAccountByName(firstName: string, lastName: string): Promise<EtapAccount[]> {
     try {
       await this.ensureSession();
-      const client = await this.ensureClient();
+      console.log('[eTapestry] Searching by name:', firstName, lastName);
 
-      const result = await client.duplicateAccountSearchAsync({
-        searchCriteria: {
-          firstName: firstName,
-          lastName: lastName,
-        },
+      const envelope = `<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope 
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
+  xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" 
+  xmlns:ser="etapestryAPI/service">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <ser:duplicateAccountSearch soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+      <DuplicateAccountSearchCriteria_1 xsi:type="ser:DuplicateAccountSearchCriteria">
+        <firstName xsi:type="xsd:string">${this.escapeXml(firstName)}</firstName>
+        <lastName xsi:type="xsd:string">${this.escapeXml(lastName)}</lastName>
+        <includeInactiveAccounts xsi:type="xsd:boolean">true</includeInactiveAccounts>
+      </DuplicateAccountSearchCriteria_1>
+    </ser:duplicateAccountSearch>
+  </soapenv:Body>
+</soapenv:Envelope>`;
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'text/xml; charset=utf-8',
+        'SOAPAction': 'duplicateAccountSearch',
+      };
+      if (this.sessionCookie) {
+        headers['Cookie'] = this.sessionCookie;
+      }
+
+      const response = await axios.post(this.serviceUrl, envelope, {
+        headers,
+        timeout: 60000,
+        httpsAgent: new https.Agent({ rejectUnauthorized: true }),
       });
 
-      const accounts = result[0]?.account || result[0] || [];
-      return Array.isArray(accounts) ? accounts : accounts ? [accounts] : [];
-    } catch (error) {
-      console.error('[eTapestry API Error - searchAccountByName]', this.extractSoapError(error));
+      const accounts = this.parseAccountsFromDuplicateSearch(response.data);
+      console.log(`[eTapestry] Name search found ${accounts.length} accounts`);
+      return accounts;
+    } catch (error: any) {
+      console.error('[eTapestry API Error - searchAccountByName]', error.message || error);
       return [];
     }
   }
@@ -389,12 +571,26 @@ ${paramsXml}
 
     if (criteria.accountRef) {
       console.log('[eTapestry] Looking up by account ref:', criteria.accountRef);
-      const account = await this.getAccountByRef(criteria.accountRef);
-      if (account) {
-        result.account = account;
-        result.matchType = 'account_ref';
-        result.confidence = 100;
-        return result;
+      
+      const isNumericOnly = /^\d+$/.test(criteria.accountRef.trim());
+      
+      if (isNumericOnly) {
+        console.log('[eTapestry] Detected numeric account ID, using getAccountById');
+        const account = await this.getAccountById(parseInt(criteria.accountRef, 10));
+        if (account) {
+          result.account = account;
+          result.matchType = 'account_ref';
+          result.confidence = 100;
+          return result;
+        }
+      } else {
+        const account = await this.getAccountByRef(criteria.accountRef);
+        if (account) {
+          result.account = account;
+          result.matchType = 'account_ref';
+          result.confidence = 100;
+          return result;
+        }
       }
     }
 
