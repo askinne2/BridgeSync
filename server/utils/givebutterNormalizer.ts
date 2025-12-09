@@ -25,21 +25,28 @@ export interface NormalizedGivebutterTransaction {
   raw: any;
 }
 
+function ensureString(value: any): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number') return String(value);
+  return '';
+}
+
 export function normalizeGivebutterTransaction(rawTxn: any): NormalizedGivebutterTransaction {
-  const firstName = rawTxn.first_name || rawTxn.contact?.first_name || '';
-  const lastName = rawTxn.last_name || rawTxn.contact?.last_name || '';
-  const email = rawTxn.email || rawTxn.contact?.email || '';
-  const phone = rawTxn.phone || rawTxn.contact?.phone || '';
+  const firstName = ensureString(rawTxn.first_name) || ensureString(rawTxn.contact?.first_name);
+  const lastName = ensureString(rawTxn.last_name) || ensureString(rawTxn.contact?.last_name);
+  const email = ensureString(rawTxn.email) || ensureString(rawTxn.contact?.email);
+  const phone = ensureString(rawTxn.phone) || ensureString(rawTxn.contact?.phone);
 
   let address: NormalizedGivebutterTransaction['contact']['address'] = null;
 
   if (typeof rawTxn.address === 'object' && rawTxn.address) {
     address = {
-      line1: rawTxn.address.line1 || rawTxn.address.address || rawTxn.address.street || '',
-      city: rawTxn.address.city || '',
-      state: rawTxn.address.state || rawTxn.address.region || '',
-      postal_code: rawTxn.address.postal_code || rawTxn.address.zip || rawTxn.address.postcode || '',
-      country: rawTxn.address.country || 'US',
+      line1: ensureString(rawTxn.address.line1) || ensureString(rawTxn.address.address) || ensureString(rawTxn.address.street),
+      city: ensureString(rawTxn.address.city),
+      state: ensureString(rawTxn.address.state) || ensureString(rawTxn.address.region),
+      postal_code: ensureString(rawTxn.address.postal_code) || ensureString(rawTxn.address.zip) || ensureString(rawTxn.address.postcode),
+      country: ensureString(rawTxn.address.country) || 'US',
     };
   } else if (typeof rawTxn.address === 'string' && rawTxn.address) {
     address = {
@@ -52,11 +59,11 @@ export function normalizeGivebutterTransaction(rawTxn: any): NormalizedGivebutte
   } else if (rawTxn.contact?.address) {
     if (typeof rawTxn.contact.address === 'object') {
       address = {
-        line1: rawTxn.contact.address.line1 || '',
-        city: rawTxn.contact.address.city || '',
-        state: rawTxn.contact.address.state || '',
-        postal_code: rawTxn.contact.address.postal_code || '',
-        country: rawTxn.contact.address.country || 'US',
+        line1: ensureString(rawTxn.contact.address.line1),
+        city: ensureString(rawTxn.contact.address.city),
+        state: ensureString(rawTxn.contact.address.state),
+        postal_code: ensureString(rawTxn.contact.address.postal_code),
+        country: ensureString(rawTxn.contact.address.country) || 'US',
       };
     } else if (typeof rawTxn.contact.address === 'string') {
       address = {
@@ -72,26 +79,26 @@ export function normalizeGivebutterTransaction(rawTxn: any): NormalizedGivebutte
   let campaign: NormalizedGivebutterTransaction['campaign'] = null;
   if (rawTxn.campaign?.id || rawTxn.campaign?.name) {
     campaign = {
-      id: rawTxn.campaign.id || '',
-      name: rawTxn.campaign.name || '',
-      code: rawTxn.campaign.code || '',
+      id: ensureString(rawTxn.campaign.id),
+      name: ensureString(rawTxn.campaign.name),
+      code: ensureString(rawTxn.campaign.code),
     };
-  } else if (rawTxn.campaign_id || rawTxn.campaign_code || rawTxn.giving_space) {
+  } else if (rawTxn.campaign_id || rawTxn.campaign_code || rawTxn.giving_space || rawTxn.campaign_title) {
     campaign = {
-      id: rawTxn.campaign_id || '',
-      name: rawTxn.giving_space || rawTxn.campaign_code || '',
-      code: rawTxn.campaign_code || '',
+      id: ensureString(rawTxn.campaign_id),
+      name: ensureString(rawTxn.giving_space) || ensureString(rawTxn.campaign_title) || ensureString(rawTxn.campaign_code),
+      code: ensureString(rawTxn.campaign_code),
     };
   }
 
-  const isRecurring = rawTxn.recurring === true || !!rawTxn.plan_id;
+  const isRecurring = rawTxn.recurring === true || rawTxn.is_recurring === true || !!rawTxn.plan_id;
 
   return {
-    id: rawTxn.id || rawTxn.number || '',
-    created_at: rawTxn.created_at || rawTxn.transacted_at || new Date().toISOString(),
-    amount: rawTxn.amount || rawTxn.donated || '0',
+    id: ensureString(rawTxn.id) || ensureString(rawTxn.number),
+    created_at: ensureString(rawTxn.created_at) || ensureString(rawTxn.transacted_at) || new Date().toISOString(),
+    amount: ensureString(rawTxn.amount) || ensureString(rawTxn.donated) || '0',
     recurring: isRecurring,
-    payment_method: rawTxn.payment_method || rawTxn.method || 'Unknown',
+    payment_method: ensureString(rawTxn.payment_method) || ensureString(rawTxn.method) || 'Unknown',
     campaign,
     contact: {
       first_name: firstName,
