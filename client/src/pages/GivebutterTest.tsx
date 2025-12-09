@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { useQuery } from "@tanstack/react-query";
-import { RefreshCw, User, Mail, Phone, MapPin, DollarSign, Calendar, CreditCard, Repeat } from "lucide-react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { RefreshCw, User, Mail, Phone, MapPin, DollarSign, Calendar, CreditCard, Repeat, Upload, CheckCircle, XCircle, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import {
   Table,
   TableBody,
@@ -50,14 +51,53 @@ async function fetchTransactions(days: number, limit: number) {
   return response.json();
 }
 
+async function syncTransaction(txn: GivebutterTransaction) {
+  const response = await fetch(`/api/sync/transaction/${txn.id}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transaction: txn.raw }),
+  });
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || 'Failed to sync transaction');
+  }
+  return response.json();
+}
+
+interface SyncResult {
+  transactionId: string;
+  success: boolean;
+  message?: string;
+  accountRef?: string;
+  giftRef?: string;
+  error?: string;
+}
+
 export default function GivebutterTest() {
   const [days, setDays] = useState(7);
   const [limit, setLimit] = useState(25);
+  const [syncResults, setSyncResults] = useState<Record<string, SyncResult>>({});
 
   const { data, isLoading, refetch, isRefetching } = useQuery({
     queryKey: ['givebutter-transactions', days, limit],
     queryFn: () => fetchTransactions(days, limit),
     staleTime: 60000,
+  });
+
+  const syncMutation = useMutation({
+    mutationFn: syncTransaction,
+    onSuccess: (result, txn) => {
+      setSyncResults(prev => ({ ...prev, [txn.id]: result }));
+      if (result.success) {
+        toast.success(`Synced transaction #${txn.id} to eTapestry`);
+      } else {
+        toast.error(`Sync failed: ${result.error || result.message}`);
+      }
+    },
+    onError: (error: Error, txn) => {
+      setSyncResults(prev => ({ ...prev, [txn.id]: { transactionId: txn.id, success: false, error: error.message } }));
+      toast.error(`Sync failed: ${error.message}`);
+    },
   });
 
   const transactions: GivebutterTransaction[] = data?.transactions || [];
@@ -165,7 +205,51 @@ export default function GivebutterTest() {
                     <AccordionContent>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-4 bg-muted/30 rounded-lg">
                         <div className="space-y-4">
-                          <h4 className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Transaction Details</h4>
+                          <div className="flex items-center justify-between">
+                            <h4 className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Transaction Details</h4>
+                            <div className="flex items-center gap-2">
+                              {syncResults[txn.id] ? (
+                                syncResults[txn.id].success ? (
+                                  <Badge variant="default" className="gap-1 bg-green-600">
+                                    <CheckCircle className="w-3 h-3" />
+                                    Synced
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="destructive" className="gap-1">
+                                    <XCircle className="w-3 h-3" />
+                                    Failed
+                                  </Badge>
+                                )
+                              ) : null}
+                              <Button
+                                size="sm"
+                                variant={syncResults[txn.id]?.success ? "outline" : "default"}
+                                onClick={() => syncMutation.mutate(txn)}
+                                disabled={syncMutation.isPending && syncMutation.variables?.id === txn.id}
+                                className="gap-1"
+                                data-testid={`button-sync-${txn.id}`}
+                              >
+                                {syncMutation.isPending && syncMutation.variables?.id === txn.id ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                  <Upload className="w-4 h-4" />
+                                )}
+                                {syncResults[txn.id]?.success ? 'Re-sync' : 'Sync to eTapestry'}
+                              </Button>
+                            </div>
+                          </div>
+                          {syncResults[txn.id] && (
+                            <div className={`text-xs p-2 rounded ${syncResults[txn.id].success ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                              {syncResults[txn.id].success ? (
+                                <div>
+                                  <div>Account: {syncResults[txn.id].accountRef || 'N/A'}</div>
+                                  <div>Gift: {syncResults[txn.id].giftRef || 'N/A'}</div>
+                                </div>
+                              ) : (
+                                <div>Error: {syncResults[txn.id].error || syncResults[txn.id].message}</div>
+                              )}
+                            </div>
+                          )}
                           <div className="space-y-2">
                             <div className="flex items-center gap-2">
                               <DollarSign className="w-4 h-4 text-green-600" />

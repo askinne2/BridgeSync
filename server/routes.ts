@@ -132,6 +132,36 @@ export function registerRoutes(app: Express) {
     }
   });
 
+  // Sync a single transaction by ID
+  app.post("/api/sync/transaction/:id", async (req, res) => {
+    try {
+      const transactionId = req.params.id;
+      console.log(`[API] Syncing single transaction: ${transactionId}`);
+      
+      // Get the transaction from request body (already normalized from frontend)
+      const { transaction } = req.body;
+      
+      if (!transaction) {
+        return res.status(400).json({ error: 'Transaction data required' });
+      }
+
+      // Sync the transaction
+      const result = await syncService.syncTransaction(transaction);
+
+      res.json({
+        success: result.success,
+        transactionId,
+        message: result.success ? 'Transaction synced successfully' : result.error,
+        accountRef: result.accountRef,
+        giftRef: result.giftRef,
+        error: result.error,
+      });
+    } catch (error: any) {
+      console.error('[API] Error syncing transaction:', error);
+      res.status(500).json({ error: error.message || 'Internal server error' });
+    }
+  });
+
   // Get sync logs
   app.get("/api/logs", async (req, res) => {
     try {
