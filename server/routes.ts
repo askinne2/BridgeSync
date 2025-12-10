@@ -162,6 +162,109 @@ export function registerRoutes(app: Express) {
     }
   });
 
+  // Dry run - preview what would be synced without actually syncing
+  app.post("/api/sync/dry-run/:id", async (req, res) => {
+    try {
+      const transactionId = req.params.id;
+      console.log(`[API] Dry run for transaction: ${transactionId}`);
+      
+      const { transaction } = req.body;
+      
+      if (!transaction) {
+        return res.status(400).json({ error: 'Transaction data required' });
+      }
+
+      const { normalizeGivebutterTransaction, getFullName } = await import('./utils/givebutterNormalizer');
+      const { TransformService } = await import('./services/transformService');
+      
+      const normalized = normalizeGivebutterTransaction(transaction);
+      const donorName = getFullName(normalized);
+      const donorEmail = normalized.contact.email;
+
+      // Check if already synced
+      const existing = await storage.getSyncLogByTxnId(normalized.id);
+      
+      // Get cache data for matching
+      const fundsMap = cacheService.getFundsMap();
+      const campaignsMap = cacheService.getCampaignsMap();
+      const udfMap = cacheService.getUDFMap();
+
+      // Check for existing account by email
+      let existingAccount = null;
+      let accountAction = 'create';
+      if (donorEmail) {
+        existingAccount = await etapAPI.searchAccountByEmail(donorEmail);
+        if (existingAccount) {
+          accountAction = 'update';
+        }
+      }
+
+      // Check campaign matching
+      const campaignName = normalized.campaign?.name || normalized.campaign?.code || '';
+      const campaignMatch = campaignName ? (campaignsMap[campaignName] ? 'matched' : 'not_found') : 'none';
+
+      // Check fund matching (currently defaults to General Operating)
+      const defaultFund = 'General Operating';
+      const fundMatch = fundsMap[defaultFund] ? 'matched' : 'not_found';
+
+      // Build preview of account data
+      const accountPreview = TransformService.transformToEtapAccount(normalized, udfMap);
+      
+      // Build preview of gift data  
+      const giftPreview = TransformService.transformToEtapGift(
+        normalized,
+        existingAccount?.ref || '[NEW_ACCOUNT_REF]',
+        fundsMap,
+        campaignsMap
+      );
+
+      res.json({
+        transactionId: normalized.id,
+        alreadySynced: !!existing,
+        existingSyncStatus: existing?.status || null,
+        
+        donor: {
+          name: donorName,
+          email: donorEmail,
+          phone: normalized.contact.phone,
+          address: {
+            line1: normalized.contact.address?.line1 || '',
+            city: normalized.contact.address?.city || '',
+            state: normalized.contact.address?.state || '',
+            postalCode: normalized.contact.address?.postal_code || '',
+          },
+        },
+        
+        accountAction,
+        existingAccountRef: existingAccount?.ref || null,
+        existingAccountName: existingAccount?.name || null,
+        
+        campaign: {
+          name: campaignName || 'None',
+          matchStatus: campaignMatch,
+          availableCampaigns: Object.keys(campaignsMap).slice(0, 10),
+        },
+        
+        fund: {
+          name: defaultFund,
+          matchStatus: fundMatch,
+          availableFunds: Object.keys(fundsMap).slice(0, 10),
+        },
+        
+        giftAmount: parseFloat(normalized.amount),
+        giftDate: normalized.created_at,
+        paymentMethod: normalized.payment_method,
+        isRecurring: normalized.recurring,
+
+        accountPreview,
+        giftPreview,
+      });
+    } catch (error: any) {
+      console.error('[API] Error in dry run:', error);
+      res.status(500).json({ error: error.message || 'Internal server error' });
+    }
+  });
+
   // Get sync logs
   app.get("/api/logs", async (req, res) => {
     try {

@@ -64,6 +64,19 @@ async function syncTransaction(txn: GivebutterTransaction) {
   return response.json();
 }
 
+async function dryRunTransaction(txn: GivebutterTransaction) {
+  const response = await fetch(`/api/sync/dry-run/${txn.id}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transaction: txn.raw }),
+  });
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || 'Failed to run dry run');
+  }
+  return response.json();
+}
+
 interface SyncResult {
   transactionId: string;
   success: boolean;
@@ -73,10 +86,32 @@ interface SyncResult {
   error?: string;
 }
 
+interface DryRunResult {
+  transactionId: string;
+  alreadySynced: boolean;
+  existingSyncStatus: string | null;
+  donor: {
+    name: string;
+    email: string;
+    phone: string;
+    address: { line1: string; city: string; state: string; postalCode: string };
+  };
+  accountAction: 'create' | 'update';
+  existingAccountRef: string | null;
+  existingAccountName: string | null;
+  campaign: { name: string; matchStatus: 'matched' | 'not_found' | 'none'; availableCampaigns: string[] };
+  fund: { name: string; matchStatus: 'matched' | 'not_found'; availableFunds: string[] };
+  giftAmount: number;
+  giftDate: string;
+  paymentMethod: string;
+  isRecurring: boolean;
+}
+
 export default function GivebutterTest() {
   const [days, setDays] = useState(7);
   const [limit, setLimit] = useState(25);
   const [syncResults, setSyncResults] = useState<Record<string, SyncResult>>({});
+  const [dryRunResults, setDryRunResults] = useState<Record<string, DryRunResult>>({});
 
   const { data, isLoading, refetch, isRefetching } = useQuery({
     queryKey: ['givebutter-transactions', days, limit],
@@ -97,6 +132,17 @@ export default function GivebutterTest() {
     onError: (error: Error, txn) => {
       setSyncResults(prev => ({ ...prev, [txn.id]: { transactionId: txn.id, success: false, error: error.message } }));
       toast.error(`Sync failed: ${error.message}`);
+    },
+  });
+
+  const dryRunMutation = useMutation({
+    mutationFn: dryRunTransaction,
+    onSuccess: (result, txn) => {
+      setDryRunResults(prev => ({ ...prev, [txn.id]: result }));
+      toast.success(`Dry run complete for #${txn.id}`);
+    },
+    onError: (error: Error) => {
+      toast.error(`Dry run failed: ${error.message}`);
     },
   });
 
@@ -205,9 +251,9 @@ export default function GivebutterTest() {
                     <AccordionContent>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-4 bg-muted/30 rounded-lg">
                         <div className="space-y-4">
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between flex-wrap gap-2">
                             <h4 className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Transaction Details</h4>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               {syncResults[txn.id] ? (
                                 syncResults[txn.id].success ? (
                                   <Badge variant="default" className="gap-1 bg-green-600">
@@ -223,6 +269,21 @@ export default function GivebutterTest() {
                               ) : null}
                               <Button
                                 size="sm"
+                                variant="outline"
+                                onClick={() => dryRunMutation.mutate(txn)}
+                                disabled={dryRunMutation.isPending && dryRunMutation.variables?.id === txn.id}
+                                className="gap-1"
+                                data-testid={`button-dryrun-${txn.id}`}
+                              >
+                                {dryRunMutation.isPending && dryRunMutation.variables?.id === txn.id ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                  <RefreshCw className="w-4 h-4" />
+                                )}
+                                Preview
+                              </Button>
+                              <Button
+                                size="sm"
                                 variant={syncResults[txn.id]?.success ? "outline" : "default"}
                                 onClick={() => syncMutation.mutate(txn)}
                                 disabled={syncMutation.isPending && syncMutation.variables?.id === txn.id}
@@ -234,7 +295,7 @@ export default function GivebutterTest() {
                                 ) : (
                                   <Upload className="w-4 h-4" />
                                 )}
-                                {syncResults[txn.id]?.success ? 'Re-sync' : 'Sync to eTapestry'}
+                                {syncResults[txn.id]?.success ? 'Re-sync' : 'Sync'}
                               </Button>
                             </div>
                           </div>
@@ -247,6 +308,57 @@ export default function GivebutterTest() {
                                 </div>
                               ) : (
                                 <div>Error: {syncResults[txn.id].error || syncResults[txn.id].message}</div>
+                              )}
+                            </div>
+                          )}
+                          {dryRunResults[txn.id] && (
+                            <div className="text-xs p-3 rounded bg-blue-50 border border-blue-200 space-y-2">
+                              <div className="font-semibold text-blue-800">Dry Run Preview</div>
+                              <div className="grid grid-cols-2 gap-2">
+                                <div>
+                                  <span className="font-medium">Account Action:</span>{' '}
+                                  <Badge variant={dryRunResults[txn.id].accountAction === 'update' ? 'default' : 'secondary'}>
+                                    {dryRunResults[txn.id].accountAction === 'update' ? 'Update Existing' : 'Create New'}
+                                  </Badge>
+                                </div>
+                                {dryRunResults[txn.id].existingAccountName && (
+                                  <div>
+                                    <span className="font-medium">Existing:</span> {dryRunResults[txn.id].existingAccountName}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="grid grid-cols-2 gap-2">
+                                <div>
+                                  <span className="font-medium">Campaign:</span>{' '}
+                                  <span className={dryRunResults[txn.id].campaign.matchStatus === 'matched' ? 'text-green-700' : dryRunResults[txn.id].campaign.matchStatus === 'not_found' ? 'text-red-600' : 'text-gray-500'}>
+                                    {dryRunResults[txn.id].campaign.name}
+                                    {dryRunResults[txn.id].campaign.matchStatus === 'matched' && ' ✓'}
+                                    {dryRunResults[txn.id].campaign.matchStatus === 'not_found' && ' (not found in eTapestry)'}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="font-medium">Fund:</span>{' '}
+                                  <span className={dryRunResults[txn.id].fund.matchStatus === 'matched' ? 'text-green-700' : 'text-red-600'}>
+                                    {dryRunResults[txn.id].fund.name}
+                                    {dryRunResults[txn.id].fund.matchStatus === 'matched' && ' ✓'}
+                                    {dryRunResults[txn.id].fund.matchStatus === 'not_found' && ' (not found)'}
+                                  </span>
+                                </div>
+                              </div>
+                              <div>
+                                <span className="font-medium">Address:</span>{' '}
+                                {dryRunResults[txn.id].donor.address.line1 ? (
+                                  <span className="text-green-700">
+                                    {[dryRunResults[txn.id].donor.address.line1, dryRunResults[txn.id].donor.address.city, dryRunResults[txn.id].donor.address.state, dryRunResults[txn.id].donor.address.postalCode].filter(Boolean).join(', ')}
+                                  </span>
+                                ) : (
+                                  <span className="text-orange-600">No street address provided</span>
+                                )}
+                              </div>
+                              {dryRunResults[txn.id].alreadySynced && (
+                                <div className="text-orange-600 font-medium">
+                                  Already synced (status: {dryRunResults[txn.id].existingSyncStatus})
+                                </div>
                               )}
                             </div>
                           )}

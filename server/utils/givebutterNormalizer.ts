@@ -41,11 +41,17 @@ export function normalizeGivebutterTransaction(rawTxn: any): NormalizedGivebutte
   let address: NormalizedGivebutterTransaction['contact']['address'] = null;
 
   if (typeof rawTxn.address === 'object' && rawTxn.address) {
+    // Givebutter uses address_1, address_2 format
+    const line1 = ensureString(rawTxn.address.address_1) || 
+                  ensureString(rawTxn.address.line1) || 
+                  ensureString(rawTxn.address.address) || 
+                  ensureString(rawTxn.address.street);
+    const line2 = ensureString(rawTxn.address.address_2);
     address = {
-      line1: ensureString(rawTxn.address.line1) || ensureString(rawTxn.address.address) || ensureString(rawTxn.address.street),
+      line1: line2 ? `${line1}, ${line2}`.trim() : line1,
       city: ensureString(rawTxn.address.city),
       state: ensureString(rawTxn.address.state) || ensureString(rawTxn.address.region),
-      postal_code: ensureString(rawTxn.address.postal_code) || ensureString(rawTxn.address.zip) || ensureString(rawTxn.address.postcode),
+      postal_code: ensureString(rawTxn.address.zipcode) || ensureString(rawTxn.address.postal_code) || ensureString(rawTxn.address.zip) || ensureString(rawTxn.address.postcode),
       country: ensureString(rawTxn.address.country) || 'US',
     };
   } else if (typeof rawTxn.address === 'string' && rawTxn.address) {
@@ -58,11 +64,13 @@ export function normalizeGivebutterTransaction(rawTxn: any): NormalizedGivebutte
     };
   } else if (rawTxn.contact?.address) {
     if (typeof rawTxn.contact.address === 'object') {
+      const line1 = ensureString(rawTxn.contact.address.address_1) || ensureString(rawTxn.contact.address.line1);
+      const line2 = ensureString(rawTxn.contact.address.address_2);
       address = {
-        line1: ensureString(rawTxn.contact.address.line1),
+        line1: line2 ? `${line1}, ${line2}`.trim() : line1,
         city: ensureString(rawTxn.contact.address.city),
         state: ensureString(rawTxn.contact.address.state),
-        postal_code: ensureString(rawTxn.contact.address.postal_code),
+        postal_code: ensureString(rawTxn.contact.address.zipcode) || ensureString(rawTxn.contact.address.postal_code),
         country: ensureString(rawTxn.contact.address.country) || 'US',
       };
     } else if (typeof rawTxn.contact.address === 'string') {
