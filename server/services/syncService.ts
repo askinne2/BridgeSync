@@ -5,6 +5,14 @@ import { storage } from '../storage';
 import type { InsertSyncLog } from '@shared/schema';
 import { normalizeGivebutterTransaction, getFullName, type NormalizedGivebutterTransaction } from '../utils/givebutterNormalizer';
 
+export interface SyncResult {
+  success: boolean;
+  transactionId: string;
+  accountRef?: string;
+  giftRef?: string;
+  error?: string;
+}
+
 export class SyncService {
   private etapAPI: ETapestryAPI;
   private cacheService: CacheService;
@@ -18,7 +26,7 @@ export class SyncService {
    * Sync a single Givebutter transaction to eTapestry
    * Accepts raw transaction data from webhook or API and normalizes it
    */
-  async syncTransaction(rawTransaction: any): Promise<void> {
+  async syncTransaction(rawTransaction: any): Promise<SyncResult> {
     const transaction = normalizeGivebutterTransaction(rawTransaction);
     console.log(`[SyncService] Starting sync for transaction: ${transaction.id}`);
 
@@ -27,7 +35,13 @@ export class SyncService {
       const existing = await storage.getSyncLogByTxnId(transaction.id);
       if (existing) {
         console.log(`[SyncService] Transaction ${transaction.id} already synced. Skipping.`);
-        return;
+        return {
+          success: existing.status === 'success',
+          transactionId: transaction.id,
+          accountRef: existing.etapAccountRef || undefined,
+          giftRef: existing.etapGiftId || undefined,
+          error: existing.status === 'success' ? undefined : 'Transaction already synced',
+        };
       }
 
       const donorName = getFullName(transaction);
@@ -90,10 +104,11 @@ export class SyncService {
       console.log(`[SyncService] Created gift: ${gift.id}`);
 
       // Step 4: Update sync log with success
+      const giftId = gift.id?.toString() || null;
       await storage.createSyncLog({
         givebutterTxnId: transaction.id,
         etapAccountRef: accountRef,
-        etapGiftId: gift.id?.toString() || null,
+        etapGiftId: giftId,
         donorEmail: donorEmail || null,
         donorName: donorName || null,
         amount: transaction.amount || null,
@@ -103,6 +118,13 @@ export class SyncService {
       });
 
       console.log(`[SyncService] ✅ Successfully synced transaction ${transaction.id}`);
+      
+      return {
+        success: true,
+        transactionId: transaction.id,
+        accountRef,
+        giftRef: giftId || undefined,
+      };
     } catch (error: any) {
       console.error(`[SyncService] ❌ Error syncing transaction ${transaction.id}:`, error);
 
@@ -121,7 +143,11 @@ export class SyncService {
         etapGiftId: null,
       });
 
-      throw error;
+      return {
+        success: false,
+        transactionId: transaction.id,
+        error: error.message || 'Unknown error',
+      };
     }
   }
 
