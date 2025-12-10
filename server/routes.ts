@@ -394,6 +394,95 @@ export function registerRoutes(app: Express) {
       res.status(500).json({ error: error.message || 'Internal server error' });
     }
   });
+
+  // Field Mapping endpoints (database-persisted)
+  const defaultMappings = [
+    { sourceField: "first_name", targetField: "firstName", mappingType: "direct", category: "contact" },
+    { sourceField: "last_name", targetField: "lastName", mappingType: "direct", category: "contact" },
+    { sourceField: "email", targetField: "email", mappingType: "direct", category: "contact" },
+    { sourceField: "phone", targetField: "phones", mappingType: "transform", category: "contact", transform: "formatPhone" },
+    { sourceField: "amount", targetField: "amount", mappingType: "direct", category: "gift" },
+    { sourceField: "campaign.name", targetField: "campaign", mappingType: "lookup", category: "udf", lookupTable: "campaigns" },
+    { sourceField: "'Givebutter'", targetField: "Data Source (Account)", mappingType: "direct", category: "udf" },
+  ];
+
+  app.get("/api/field-mappings", async (req, res) => {
+    try {
+      let mappings = await storage.getAllFieldMappings();
+      
+      // If no mappings in DB, seed with defaults
+      if (mappings.length === 0) {
+        for (const m of defaultMappings) {
+          await storage.createFieldMapping(m);
+        }
+        mappings = await storage.getAllFieldMappings();
+      }
+      
+      // Transform to frontend format
+      res.json(mappings.map(m => ({
+        id: m.id.toString(),
+        sourceField: m.sourceField,
+        targetField: m.targetField,
+        type: m.mappingType,
+        category: m.category,
+        transform: m.transform,
+        lookupTable: m.lookupTable,
+      })));
+    } catch (error: any) {
+      console.error('[API] Error fetching field mappings:', error);
+      res.status(500).json({ error: error.message || 'Internal server error' });
+    }
+  });
+
+  app.post("/api/field-mappings", async (req, res) => {
+    try {
+      const { sourceField, targetField, type, category, transform, lookupTable } = req.body;
+      
+      if (!sourceField || !targetField || !type || !category) {
+        return res.status(400).json({ error: "Missing required fields" });
+      }
+
+      const mapping = await storage.createFieldMapping({
+        sourceField,
+        targetField,
+        mappingType: type,
+        category,
+        transform: transform || null,
+        lookupTable: lookupTable || null,
+      });
+
+      console.log(`[API] Created field mapping: ${sourceField} -> ${targetField}`);
+      res.status(201).json({
+        id: mapping.id.toString(),
+        sourceField: mapping.sourceField,
+        targetField: mapping.targetField,
+        type: mapping.mappingType,
+        category: mapping.category,
+        transform: mapping.transform,
+        lookupTable: mapping.lookupTable,
+      });
+    } catch (error: any) {
+      console.error('[API] Error creating field mapping:', error);
+      res.status(500).json({ error: error.message || 'Internal server error' });
+    }
+  });
+
+  app.delete("/api/field-mappings/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid mapping ID" });
+      }
+
+      await storage.deleteFieldMapping(id);
+      console.log(`[API] Deleted field mapping: ${id}`);
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error('[API] Error deleting field mapping:', error);
+      res.status(500).json({ error: error.message || 'Internal server error' });
+    }
+  });
 }
 
 export { etapAPI, givebutterAPI, cacheService, syncService };

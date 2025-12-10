@@ -2,12 +2,15 @@ import {
   syncLogs, 
   etapCache, 
   appConfig,
+  fieldMappings,
   type SyncLog, 
   type InsertSyncLog,
   type EtapCache,
   type InsertEtapCache,
   type AppConfig,
-  type InsertAppConfig
+  type InsertAppConfig,
+  type FieldMapping,
+  type InsertFieldMapping
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, gte } from "drizzle-orm";
@@ -29,6 +32,11 @@ export interface IStorage {
   // App Config
   getConfig(key: string): Promise<string | undefined>;
   setConfig(config: InsertAppConfig): Promise<AppConfig>;
+  
+  // Field Mappings
+  getAllFieldMappings(): Promise<FieldMapping[]>;
+  createFieldMapping(mapping: InsertFieldMapping): Promise<FieldMapping>;
+  deleteFieldMapping(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -129,6 +137,23 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return result;
+  }
+
+  // Field Mappings
+  async getAllFieldMappings(): Promise<FieldMapping[]> {
+    return await db.select().from(fieldMappings);
+  }
+
+  async createFieldMapping(mapping: InsertFieldMapping): Promise<FieldMapping> {
+    const [result] = await db
+      .insert(fieldMappings)
+      .values(mapping)
+      .returning();
+    return result;
+  }
+
+  async deleteFieldMapping(id: number): Promise<void> {
+    await db.delete(fieldMappings).where(eq(fieldMappings.id, id));
   }
 }
 

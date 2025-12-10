@@ -32,6 +32,17 @@ export const appConfig = pgTable("app_config", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
+export const fieldMappings = pgTable("field_mappings", {
+  id: serial("id").primaryKey(),
+  sourceField: text("source_field").notNull(),
+  targetField: text("target_field").notNull(),
+  mappingType: text("mapping_type").notNull(), // 'direct', 'lookup', 'transform'
+  category: text("category").notNull(), // 'contact', 'gift', 'udf'
+  transform: text("transform"),
+  lookupTable: text("lookup_table"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 // Insert schemas
 export const insertSyncLogSchema = createInsertSchema(syncLogs).omit({
   id: true,
@@ -48,6 +59,11 @@ export const insertAppConfigSchema = createInsertSchema(appConfig).omit({
   updatedAt: true,
 });
 
+export const insertFieldMappingSchema = createInsertSchema(fieldMappings).omit({
+  id: true,
+  createdAt: true,
+});
+
 // Types
 export type SyncLog = typeof syncLogs.$inferSelect;
 export type InsertSyncLog = z.infer<typeof insertSyncLogSchema>;
@@ -57,3 +73,6 @@ export type InsertEtapCache = z.infer<typeof insertEtapCacheSchema>;
 
 export type AppConfig = typeof appConfig.$inferSelect;
 export type InsertAppConfig = z.infer<typeof insertAppConfigSchema>;
+
+export type FieldMapping = typeof fieldMappings.$inferSelect;
+export type InsertFieldMapping = z.infer<typeof insertFieldMappingSchema>;
