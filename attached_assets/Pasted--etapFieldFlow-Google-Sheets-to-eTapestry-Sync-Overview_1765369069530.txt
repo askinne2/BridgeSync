@@ -1,0 +1,208 @@
+# etapFieldFlow - Google Sheets to eTapestry Sync
+
+## Overview
+etapFieldFlow is a bi-directional synchronization bridge that automatically syncs donor cultivation notes from Google Sheets to eTapestry. Staff can log cultivation activities in Google Sheets and the bridge automatically creates journal entries in eTapestry.
+
+## Project Purpose
+- Staff log cultivation activities in Google Sheets (easy collaboration, familiar interface)
+- Bridge automatically syncs notes to eTapestry as journal entries
+- Prevents manual copy/paste and data drift between systems
+
+## Architecture
+
+```
+Google Sheets
+        ↓
+Google Apps Script (hourly trigger OR manual "Sync Now")
+  - Tracks row hashes to detect changes
+  - Only syncs changed/new rows
+        ↓
+POST /webhook/sheets-note (with per-sheet secret)
+        ↓
+etapFieldFlow (this app)
+  - Identifies sheet by webhook secret
+  - Applies per-sheet column mappings
+  - Extracts fields from rowData
+        ↓
+eTapestry API (create Note journal entry)
+```
+
+## Multi-Sheet Support
+etapFieldFlow supports multiple Google Sheets with flexible, user-configurable column mappings:
+- Each sheet has its own webhook secret for security
+- Column mappings are configured through the admin dashboard
+- Columns can be in any order - not hardcoded positions
+- Supports legacy (fixed columns) and dynamic (per-sheet mapping) webhook formats
+
+## Column Mapping Fields
+Configurable per-sheet via the Sheets Integration page:
+- **accountNumber** (required): eTapestry account ID
+- **note** (required): Cultivation note content
+- **syncStatus** (optional): Controls syncing - values: "Yes", "No", "Synced"
+- **accountName**: Donor/constituent name
+- **staffName**: Staff who made contact
+- **contactDate**: Date of contact (YYYY-MM-DD)
+- **segment**: HA Segment identifier
+- **custom1/2/3**: Additional custom fields
+
+## Sync Status Column
+The optional Sync Status column gives staff control over which rows sync:
+- **Yes**: Row is ready to sync to eTapestry
+- **No**: Row is a draft or should not sync
+- **Synced**: Row has been successfully synced (auto-updated by script)
+
+If no Sync Status column is mapped, all rows will sync automatically.
+
+## Key Features
+- **Multi-sheet support**: Connect multiple Google Sheets with individual configurations
+- **Flexible column mappings**: Map any column to any eTapestry field via admin UI
+- **Per-sheet webhook secrets**: Secure, isolated authentication for each sheet
+- **Test Connection**: Verify Google Sheet connectivity and detect column headers
+- **Auto-Map Columns**: Intelligently map columns based on header names (e.g., "Account #" → accountNumber)
+- **Webhook endpoint**: Receive Google Sheets updates (legacy and dynamic formats)
+- **eTapestry API integration**: Account lookup and journal entry creation
+- **Duplicate prevention**: Note hashing to prevent re-syncing identical content
+- **Admin dashboard**: Sync monitoring with per-sheet statistics, connection status display
+- **Failed sync retry**: Manual retry functionality for failed syncs
+- **Patch Last Sync**: Update existing journal entries in eTapestry using updateNote API
+- **Apps Script generator**: Auto-generated Google Apps Script code per sheet
+
+## Tech Stack
+- **Frontend**: React + TypeScript + Tailwind CSS + shadcn/ui
+- **Backend**: Express.js + TypeScript
+- **State**: TanStack Query (React Query)
+- **Storage**: PostgreSQL (via Drizzle ORM)
+- **Routing**: wouter
+- **Auth**: Replit Auth (Google OAuth)
+
+## Environment Variables Required
+- `ETAPESTRY_API_KEY`: eTapestry API key
+- `ETAPESTRY_DATABASE_ID`: eTapestry database ID
+- `SHEETS_WEBHOOK_SECRET`: Shared secret for webhook validation
+
+## API Endpoints
+
+### Webhook
+- `POST /webhook/sheets-note`: Receive note updates from Google Sheets
+- `POST /webhook/test-ping`: Test connection and receive column headers from Google Sheet
+
+### Dashboard
+- `GET /api/stats`: Dashboard statistics
+- `GET /api/health`: System health status
+- `GET /api/sync-logs`: Recent sync logs
+- `GET /api/sync-logs/failed`: Failed syncs only
+- `POST /api/sync-logs/:id/retry`: Retry a failed sync
+- `GET /api/config`: Configuration status
+- `POST /api/sync/manual`: Trigger manual sync
+
+### Sheet Configurations
+- `GET /api/sheets`: List all sheet configurations with mappings
+- `GET /api/sheets/:id`: Get single sheet configuration
+- `POST /api/sheets`: Create new sheet configuration
+- `PUT /api/sheets/:id`: Update sheet configuration and mappings
+- `DELETE /api/sheets/:id`: Delete sheet configuration
+- `POST /api/sheets/:id/regenerate-secret`: Regenerate webhook secret
+- `POST /api/sheets/:id/trigger-sync`: Trigger test sync
+- `POST /api/sheets/:id/auto-map`: Get suggested column mappings based on detected headers
+- `POST /api/sheets/:id/apply-auto-map`: Apply auto-detected column mappings
+- `GET /api/sheets/:id/logs`: Get sync logs for specific sheet
+- `GET /api/sheets/:id/validate`: Pre-sync validation with warnings about mappings, missing fields, and connection status
+- `GET /api/sheets/:id/patch-preview`: Preview entries that can be patched (updated) in eTapestry
+- `POST /api/sheets/:id/patch-sync`: Patch (update) existing entries in eTapestry using updateNote API
+
+### eTapestry
+- `GET /api/etapestry/account/:accountNumber`: Lookup account
+- `GET /api/etapestry/search?q=query`: Search accounts
+- `GET /api/test/etapestry`: Test connection
+
+## Frontend Pages
+- `/` - Dashboard with stats, activity, and system health
+- `/sheets` - Sheets Integration: manage connected sheets and column mappings
+- `/logs` - All sync logs table
+- `/failed` - Failed syncs with retry buttons
+- `/config` - Configuration and setup instructions
+
+## Design
+- Dark navy sidebar with light content area
+- Professional, clean interface
+- Supports light/dark mode toggle
+- Part of the FieldFlow product family
+
+## Setup Instructions
+
+1. **Configure a Sheet in Dashboard**
+   - Go to Sheets page, click "Add Sheet"
+   - Enter your Google Sheet name and ID
+   - Copy the generated webhook secret
+
+2. **Install Google Apps Script**
+   - Open your Google Sheet → Extensions → Apps Script
+   - Paste the script from the Sheets page (it includes your unique secret)
+   - Save the script
+   - Run `setupHourlyTrigger` once to enable automatic hourly syncing
+   - Authorize when prompted
+
+3. **Test Connection & Auto-Map**
+   - Reload your Google Sheet to see the "etapFieldFlow" menu
+   - Click etapFieldFlow → Test Connection (verifies connection and detects headers)
+   - In the Dashboard, click "Auto-Map Columns" to intelligently map columns
+   - Review and apply the suggested mappings
+
+4. **Sync**
+   - Click etapFieldFlow → Sync Now for manual sync
+   - Or let the hourly trigger handle automatic syncing
+   - Check the Dashboard for sync status
+
+## Sync Trigger Options
+- **Hourly automatic**: Runs every hour via time-based trigger
+- **Manual sync**: Use etapFieldFlow menu → "Sync Now" in Google Sheets
+- **Change detection**: Only syncs rows that have changed (using hash comparison)
+
+## eTapestry API Integration
+
+The eTapestry v3 SOAP API uses a two-step authentication flow:
+
+1. **Initial Login**: POST to `https://sna.etapestry.com/v3messaging/service` with `apiKeyLogin`
+2. **Endpoint Redirect**: Extract the new endpoint from the response (e.g., `https://etapestry.sky.blackbaud.com/v3messaging/service`)
+3. **Re-authenticate**: Login again to the new endpoint and maintain session cookies
+
+**Key Methods Used:**
+- `apiKeyLogin`: Authentication with database ID and API key
+- `getAccountById`: Lookup account by numeric ID
+- `addNote`: Create a note journal entry (simpler than Contact, just date and note content)
+
+**Note Entry Fields:**
+- accountRef: Account reference
+- date: Date of the note (ISO format)
+- note: The note content
+
+## Recent Changes
+- **Rebranded to etapFieldFlow**: Part of the FieldFlow product family (alongside wpFieldFlow for WordPress)
+- **Added Pre-Sync Validation**: New "Validate" button checks required mappings (accountNumber, note), recommended fields (contactDate, staffName, accountName), Sync Status column presence, connection status, and header detection before syncing.
+- **Added Patch Last Sync feature**: Uses eTapestry's updateNote API to modify existing journal entries instead of deleting them.
+- **Added getNote and updateNote to eTapestry API client**: New methods to retrieve and update existing Note journal entries.
+- **Added Test Connection feature**: New `testConnection()` Apps Script function and `/webhook/test-ping` endpoint to verify Google Sheet connectivity and detect column headers
+- **Added Auto-Map Columns**: Intelligent column mapping based on header names (e.g., "Account #" → accountNumber, "Note" → note)
+- **Connection status display**: Shows last ping time and connection status in the Sheets Integration page
+- **Added Sync Status column support**: Optional column with values "Yes", "No", "Synced" to control which rows sync. Script auto-updates to "Synced" after successful sync.
+- **Changed from onEdit to scheduled/manual sync**: Replaced sensitive onEdit trigger with hourly time-based trigger and manual "Sync Now" option to prevent duplicates from keystroke-by-keystroke syncing
+- **Row change detection**: Apps Script now tracks row hashes in PropertiesService to only sync changed rows
+- **Unique Google Sheet constraint**: Database enforces that each Google Sheet ID can only be configured once (prevents duplicates)
+- **Column mapping state fix**: Fixed issue where saved mappings weren't displaying in the UI after save
+- **Switched from Contact to Note entries**: Now uses simpler addNote API (just date and note content) instead of addContact
+- **Removed contact method dependency**: No longer need to configure contact methods per sheet
+- **Multi-sheet architecture**: Added sheet_configs and sheet_column_mappings database tables
+- **Flexible column mappings**: Users can configure column-to-field mappings per sheet
+- **Sheets Integration page**: Full CRUD UI for managing connected Google Sheets
+- **Per-sheet webhook secrets**: Each sheet has a unique secret for security
+- **Dynamic webhook processing**: Webhook supports both legacy and dynamic formats
+- **Apps Script generator**: Auto-generates Google Apps Script with correct secret
+- Migrated to PostgreSQL for persistent storage (sync logs, note hashes, users, sessions)
+- Implemented Replit Auth for Google OAuth authentication
+- Full eTapestry v3 SOAP API integration with two-step authentication
+- Journal entries successfully created via addNote method
+
+## User Preferences
+- Dark navy sidebar with professional admin dashboard interface
+- Light/dark mode support
+- Test with real eTapestry database during development
