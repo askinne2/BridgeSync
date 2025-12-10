@@ -152,6 +152,102 @@ export class SyncService {
   }
 
   /**
+   * Preview what would be synced without actually syncing (dry run)
+   */
+  async previewTransaction(rawTransaction: any): Promise<{
+    transactionId: string;
+    alreadySynced: boolean;
+    existingSyncStatus: string | null;
+    donor: {
+      name: string;
+      email: string;
+      phone: string;
+      address: { line1: string; city: string; state: string; postalCode: string };
+    };
+    accountAction: 'create' | 'update';
+    existingAccountRef: string | null;
+    existingAccountName: string | null;
+    campaign: { name: string; matchStatus: 'matched' | 'not_found' | 'none'; availableCampaigns: string[] };
+    fund: { name: string; matchStatus: 'matched' | 'not_found'; availableFunds: string[] };
+    giftAmount: number;
+    giftDate: string;
+    paymentMethod: string;
+    isRecurring: boolean;
+  }> {
+    const transaction = normalizeGivebutterTransaction(rawTransaction);
+    const donorName = getFullName(transaction);
+    const donorEmail = transaction.contact.email;
+
+    // Check if already synced
+    const existing = await storage.getSyncLogByTxnId(transaction.id);
+
+    // Check for existing account by email
+    let existingAccount: { ref: string; name: string } | null = null;
+    let accountAction: 'create' | 'update' = 'create';
+    
+    if (donorEmail) {
+      const found = await this.etapAPI.searchAccountByEmail(donorEmail);
+      if (found && found.ref) {
+        existingAccount = { ref: found.ref, name: found.name || '' };
+        accountAction = 'update';
+      }
+    }
+
+    // Get cache data
+    const fundsMap = this.cacheService.getFundsMap();
+    const campaignsMap = this.cacheService.getCampaignsMap();
+
+    // Determine campaign matching using same logic as transformService
+    const campaignName = transaction.campaign?.name || transaction.campaign?.code || '';
+    const campaignMatch = campaignName 
+      ? (campaignsMap[campaignName] ? 'matched' : 'not_found') 
+      : 'none';
+
+    // Determine fund matching - currently defaults to "General Operating"
+    const defaultFund = 'General Operating';
+    const fundMatch = fundsMap[defaultFund] ? 'matched' : 'not_found';
+
+    return {
+      transactionId: transaction.id,
+      alreadySynced: !!existing,
+      existingSyncStatus: existing?.status || null,
+      
+      donor: {
+        name: donorName,
+        email: donorEmail,
+        phone: transaction.contact.phone,
+        address: {
+          line1: transaction.contact.address?.line1 || '',
+          city: transaction.contact.address?.city || '',
+          state: transaction.contact.address?.state || '',
+          postalCode: transaction.contact.address?.postal_code || '',
+        },
+      },
+      
+      accountAction,
+      existingAccountRef: existingAccount?.ref || null,
+      existingAccountName: existingAccount?.name || null,
+      
+      campaign: {
+        name: campaignName || 'None',
+        matchStatus: campaignMatch as 'matched' | 'not_found' | 'none',
+        availableCampaigns: Object.keys(campaignsMap).slice(0, 10),
+      },
+      
+      fund: {
+        name: defaultFund,
+        matchStatus: fundMatch as 'matched' | 'not_found',
+        availableFunds: Object.keys(fundsMap).slice(0, 10),
+      },
+      
+      giftAmount: parseFloat(transaction.amount),
+      giftDate: transaction.created_at,
+      paymentMethod: transaction.payment_method,
+      isRecurring: transaction.recurring,
+    };
+  }
+
+  /**
    * Sync multiple transactions (accepts raw transaction data)
    */
   async syncTransactions(rawTransactions: any[]): Promise<{

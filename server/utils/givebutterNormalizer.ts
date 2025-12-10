@@ -47,8 +47,14 @@ export function normalizeGivebutterTransaction(rawTxn: any): NormalizedGivebutte
                   ensureString(rawTxn.address.address) || 
                   ensureString(rawTxn.address.street);
     const line2 = ensureString(rawTxn.address.address_2);
+    let fullAddress = line1;
+    if (line2 && line1) {
+      fullAddress = `${line1}, ${line2}`;
+    } else if (line2 && !line1) {
+      fullAddress = line2;
+    }
     address = {
-      line1: line2 ? `${line1}, ${line2}`.trim() : line1,
+      line1: fullAddress,
       city: ensureString(rawTxn.address.city),
       state: ensureString(rawTxn.address.state) || ensureString(rawTxn.address.region),
       postal_code: ensureString(rawTxn.address.zipcode) || ensureString(rawTxn.address.postal_code) || ensureString(rawTxn.address.zip) || ensureString(rawTxn.address.postcode),
@@ -66,8 +72,14 @@ export function normalizeGivebutterTransaction(rawTxn: any): NormalizedGivebutte
     if (typeof rawTxn.contact.address === 'object') {
       const line1 = ensureString(rawTxn.contact.address.address_1) || ensureString(rawTxn.contact.address.line1);
       const line2 = ensureString(rawTxn.contact.address.address_2);
+      let fullAddress = line1;
+      if (line2 && line1) {
+        fullAddress = `${line1}, ${line2}`;
+      } else if (line2 && !line1) {
+        fullAddress = line2;
+      }
       address = {
-        line1: line2 ? `${line1}, ${line2}`.trim() : line1,
+        line1: fullAddress,
         city: ensureString(rawTxn.contact.address.city),
         state: ensureString(rawTxn.contact.address.state),
         postal_code: ensureString(rawTxn.contact.address.zipcode) || ensureString(rawTxn.contact.address.postal_code),
